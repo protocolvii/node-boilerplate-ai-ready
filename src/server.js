@@ -1,3 +1,4 @@
+import { createRedis, restore } from './lib/auth/blacklist.js';
 import { createPool } from './lib/db/index.js';
 import { openLogs } from './lib/logging/index.js';
 import { buildApp } from './app.js';
@@ -37,20 +38,42 @@ async function start() {
   });
   let app;
   let db;
+  let redis;
   try {
     if (config.db) db = createPool(config.db, logs.logger);
-    app = buildApp({ config, db, logger: logs.logger });
+    if (config.auth) {
+      if (!db) throw new Error('鉴权需要数据库');
+      redis = createRedis(config.auth.redis, logs.logger);
+      await Promise.race([
+        redis.connect(),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Redis 连接超时')), 5000).unref()
+        )
+      ]);
+      await restore(db, redis);
+    }
+    app = buildApp({ config, db, redis, logger: logs.logger });
     if (db) app.addHook('onClose', async () => db.end());
+    if (redis)
+      app.addHook('onClose', async () => {
+        if (redis.isOpen) redis.destroy();
+      });
     await app.listen({ host, port });
   } catch (err) {
     logs.logger.fatal({ category: 'system', err }, '服务启动失败');
     try {
       if (app) await app.close();
-      else await db?.end();
+      else {
+        if (redis?.isOpen) redis.destroy();
+        await db?.end();
+      }
     } finally {
       await logs.close();
     }
-    throw new Error('监听失败，请检查 APP__HOST 和 APP__PORT', { cause: err });
+    throw new Error(
+      app ? '监听失败，请检查 APP__HOST 和 APP__PORT' : '请检查数据库、迁移和 Redis 配置',
+      { cause: err }
+    );
   }
   handleSignals(app, shutdownTimeout, logs);
   if (port === 0) process.send?.({ port: app.server.address().port });

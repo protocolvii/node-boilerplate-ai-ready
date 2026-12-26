@@ -6,7 +6,7 @@ import roll from 'pino-roll';
 import pkg from '../../../package.json' with { type: 'json' };
 
 const sensitive =
-  'password password_hash access_token refresh_token authorization cookie Authorization Cookie database_url db_password secret private_key id_card token'.split(
+  'password old_password new_password confirm_password password_hash access_token refresh_token authorization cookie Authorization Cookie database_url db_password secret private_key id_card token'.split(
     ' '
   );
 const redact = ['', 'data.', 'headers.', 'req.headers.'].flatMap(prefix =>
