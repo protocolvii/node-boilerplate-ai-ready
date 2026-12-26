@@ -45,7 +45,7 @@ async function start() {
     } finally {
       await logs.close();
     }
-    throw new Error('监听失败，请检查 APP__HOST 和 APP__PORT');
+    throw new Error('监听失败，请检查 APP__HOST 和 APP__PORT', { cause: err });
   }
   handleSignals(app, shutdownTimeout, logs);
   if (port === 0) process.send?.({ port: app.server.address().port });

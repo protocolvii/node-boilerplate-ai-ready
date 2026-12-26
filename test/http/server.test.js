@@ -1,7 +1,8 @@
 import { temporary } from '../helpers/logging.js';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { createServer } from 'node:net';
+import { fork, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import test from 'node:test';
 import { env } from '../helpers/app.js';
@@ -40,3 +41,27 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     );
   });
 }
+
+test('监听失败由入口刷新 fatal 后以非零状态退出', async t => {
+  const dir = await temporary(t);
+  const server = createServer();
+  server.listen(0, env.APP__HOST);
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const result = spawnSync(process.execPath, ['src/server.js'], {
+    env: {
+      ...env,
+      APP__PORT: String(server.address().port),
+      LOG__DIR: dir,
+      NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE
+    },
+    timeout: 5000,
+    encoding: 'utf8'
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /监听失败/);
+  const row = JSON.parse(await readFile(dir + '/test/worker-0/current.log', 'utf8'));
+  assert.equal(row.level, 'fatal');
+  assert.equal(row.err.code, 'EADDRINUSE');
+  assert.equal(row.err.stack, undefined);
+});
