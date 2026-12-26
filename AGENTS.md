@@ -17,6 +17,6 @@
 
 ## 命令与交付
 
-按 README 注入环境变量后用 `npm run dev` 开发。提交前运行 `npm run check`、`npm test` 和 `npm run test:coverage`。覆盖率要求行和函数各 80%，分支 70%。
+按 README 注入环境变量后用 `npm run dev` 开发。提交前运行 `npm run check`、`npm test` 和 `npm run test:coverage`（或一次 `npm run verify`）。覆盖率要求行和函数各 80%，分支 70%。
 
 基线内的局部调整直接执行。新增依赖、权限或表结构方向变更、额外成本与不可逆操作先确认，仅暂停受影响部分。未经授权不提交、推送或部署。收尾列出改动、验证结果、未验证项和待决事项。

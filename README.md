@@ -24,3 +24,4 @@ npm run dev
 - `npm run check` 检查代码和格式，`npm run format` 写入格式修正。
 - `npm test` 运行全部快速测试，也可分别运行 `npm run test:unit` 和 `npm run test:http`。
 - `npm run test:coverage` 检查覆盖率门槛和源文件清单。
+- `npm run verify` 串起以上全部检查，供任意持续集成平台调用（仓库不绑定具体平台）：在 Node.js 22.23.2 执行 `npm ci && npm run verify`，另可用 22.13.0 复核最低版本。

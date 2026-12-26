@@ -1,7 +1,8 @@
 {
   "name": "node-boilerplate-ai-ready",
   "version": "0.1.0",
-  "private": true,
+  "description": "A Node.js backend boilerplate built for AI-assisted development.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -16,6 +17,7 @@
     "test": "node --test \"test/{unit,http}/**/*.test.js\"",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
     "test:http": "node --test \"test/http/**/*.test.js\"",
+    "verify": "npm run check && npm test && npm run test:coverage",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=70 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov \"test/{unit,http}/**/*.test.js\" && node scripts/check-coverage.js"
   },
   "dependencies": {
