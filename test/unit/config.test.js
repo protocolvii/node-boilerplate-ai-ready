@@ -42,3 +42,33 @@ for (const port of [undefined, 'invalid-value']) {
     assert.doesNotMatch(result.stderr, /invalid-value/);
   });
 }
+
+test('按环境选择日志级别并校验覆盖值和目录', () => {
+  for (const [mode, level] of Object.entries({
+    local: 'debug',
+    development: 'debug',
+    test: 'warn',
+    staging: 'info',
+    production: 'info'
+  })) {
+    const log = loadConfig({ ...env, NODE_ENV: mode }).log;
+    assert.equal(log.level, level);
+    assert.equal(log.dir, 'logs');
+  }
+  assert.equal(loadConfig({ ...env, LOG__LEVEL: 'trace' }).log.level, 'trace');
+  for (const [key, value] of Object.entries({
+    LOG__LEVEL: 'silent',
+    LOG__DIR: ' ',
+    APP__NAME: '',
+    NODE_ENV: '../',
+    NODE_APP_INSTANCE: '../'
+  }))
+    assert.throws(() => loadConfig({ ...env, [key]: value }), new RegExp(key));
+  const result = spawnSync(process.execPath, ['src/server.js'], {
+    env: { ...env, LOG__LEVEL: 'bad' },
+    encoding: 'utf8',
+    timeout: 5000
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /LOG__LEVEL/);
+});
