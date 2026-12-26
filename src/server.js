@@ -9,6 +9,7 @@ function handleSignals(app, timeout, logs) {
   async function shutdown() {
     if (app.draining) return;
     app.draining = true;
+    logs.logger.info({ category: 'system' }, '服务开始关闭');
     const timer = setTimeout(() => {
       process.stderr.write('服务关闭超时\n');
       process.exit(1);

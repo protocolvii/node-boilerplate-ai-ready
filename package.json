@@ -22,7 +22,7 @@
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=70 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov \"test/{unit,http}/**/*.test.js\" && node scripts/check-coverage.js",
     "error-codes:check": "node scripts/check-error-codes.js",
     "clean:logs": "node scripts/clean-logs.js",
-    "test:smoke": "node --test test/http/server.test.js test/http/logging.test.js test/unit/logging.test.js",
+    "test:smoke": "node --test test/http/server.test.js test/http/health.test.js test/http/logging.test.js test/unit/logging.test.js test/unit/config.test.js",
     "admin:init": "node --env-file-if-exists=.env.local scripts/admin.js",
     "error-codes:generate": "node scripts/check-error-codes.js --write",
     "dev:setup": "node scripts/dev-setup.js",
@@ -40,7 +40,8 @@
     "contract:sync": "node scripts/contract.js sync",
     "contract:check": "node scripts/contract.js check",
     "test:contract": "npm run error-codes:check && node scripts/contract.js test",
-    "docker:build": "docker build -f build/Dockerfile -t node-backend:$(git rev-parse HEAD) ."
+    "docker:build": "docker build -f build/Dockerfile -t node-backend:$(git rev-parse HEAD) .",
+    "test:smoke:image": "node scripts/test-db.js image"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",

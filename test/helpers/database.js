@@ -34,7 +34,9 @@ export async function createTestDatabase(env = process.env, max = 1) {
     [
       'compose',
       '-p',
-      'node-ai-backend-test',
+      env.TEST_COMPOSE_PROJECT === 'node-ai-backend-image-test'
+        ? 'node-ai-backend-image-test'
+        : 'node-ai-backend-test',
       '-f',
       'compose.test.yaml',
       '--env-file',

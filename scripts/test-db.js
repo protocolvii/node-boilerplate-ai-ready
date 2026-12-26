@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { createTestDatabase, resetDatabase } from '../test/helpers/database.js';
 import { dbmate, dumpEnv, normalizeDump } from './dbmate.js';
 
-const project = 'node-ai-backend-test';
+const image = process.argv[2] === 'image';
+const project = image ? 'node-ai-backend-image-test' : 'node-ai-backend-test';
+process.env.TEST_COMPOSE_PROJECT = project;
 const lock = join(homedir(), '.' + project + '.lock');
 const ci = Boolean(process.env.CI);
 const reset = process.argv[2] === 'reset';
@@ -90,7 +92,7 @@ async function main() {
     process.env[key] = value;
   }
   started = true;
-  if (ci) compose('down', '-v');
+  if (ci || image) compose('down', '-v');
   compose('up', '-d', '--wait', '--wait-timeout', '60');
   if (interrupted) return;
   const address = compose('port', 'postgres', '5432');
@@ -110,7 +112,11 @@ async function main() {
   if (!reset && !interrupted) {
     child = spawn(
       process.execPath,
-      ['--test', '--test-concurrency=1', 'test/integration/**/*.test.js'],
+      [
+        '--test',
+        '--test-concurrency=1',
+        image ? 'test/image/smoke.js' : 'test/integration/**/*.test.js'
+      ],
       { stdio: 'inherit' }
     );
     const [status] = await once(child, 'close');
@@ -127,7 +133,7 @@ try {
   await main();
 } finally {
   try {
-    if (started) compose('down', ...(ci ? ['-v'] : []));
+    if (started) compose('down', ...(ci || image ? ['-v'] : []));
   } finally {
     rmdirSync(lock);
     assert.equal(schema(), original, '测试改变了开发结构文件');

@@ -1,3 +1,4 @@
+import { inflight } from '../helpers/inflight.js';
 import { temporary } from '../helpers/logging.js';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -64,4 +65,23 @@ test('监听失败由入口刷新 fatal 后以非零状态退出', async t => {
   assert.equal(row.level, 'fatal');
   assert.equal(row.err.code, 'EADDRINUSE');
   assert.equal(row.err.stack, undefined);
+});
+
+test('退出超时终止未完成的请求并返回失败状态', { timeout: 10000 }, async t => {
+  const dir = await temporary(t);
+  const child = fork('src/server.js', {
+    silent: true,
+    env: { ...env, LOG__DIR: dir, APP__SHUTDOWN_TIMEOUT: '300' }
+  });
+  t.after(() => child.kill('SIGKILL'));
+  let stderr = '';
+  child.stderr.on('data', chunk => (stderr += chunk));
+  const exit = once(child, 'close');
+  const [{ port }] = await once(child, 'message');
+  const { req, response } = await inflight('http://127.0.0.1:' + port);
+  t.after(() => req.destroy());
+  child.kill('SIGTERM');
+  assert.deepEqual(await exit, [1, null]);
+  assert.equal(await response, null);
+  assert.match(stderr, /关闭超时/);
 });
