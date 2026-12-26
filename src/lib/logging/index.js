@@ -31,7 +31,8 @@ function exception(error, level) {
     err.stack =
       String(error?.stack ?? '')
         .split('\n')
-        .filter(line => /^    at /.test(line) && !unsafe.test(line))
+        .map(line => line.replace('file:///', '/'))
+        .filter(line => /^    at .+\.m?js:\d+:\d+\)?$/.test(line) && !unsafe.test(line))
         .slice(0, 20)
         .join('\n')
         .slice(0, 8192) || type;

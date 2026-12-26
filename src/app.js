@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { AccessController } from './lib/logging/access.js';
 import Fastify from 'fastify';
 import { handleError, installErrors } from './lib/error/handler.js';
 import { installValidation, parseQuery } from './lib/validation/index.js';
@@ -5,6 +7,9 @@ import { registerRoutes } from './routes/index.js';
 
 export function buildApp({ config, logger = false, routes = registerRoutes }) {
   const app = Fastify({
+    logController: new AccessController(),
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
     bodyLimit: config.app.bodyLimit,
     routerOptions: { querystringParser: parseQuery },
     frameworkErrors: handleError,

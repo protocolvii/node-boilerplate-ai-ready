@@ -10,6 +10,7 @@ const framework = new Map([
 ]);
 
 export function handleError(error, request, reply) {
+  const original = error;
   if (!(error instanceof AppError)) {
     const definition = framework.get(error?.code) ?? codes.INTERNAL_ERROR;
     let title = '';
@@ -19,6 +20,8 @@ export function handleError(error, request, reply) {
       title = '参数';
     error = new AppError(definition, title);
   }
+  if (error.statusCode >= 500)
+    request.log.error({ err: original, errcode: error.errcode }, '请求处理失败');
   return reply.code(error.statusCode).send({ errcode: error.errcode, errmsg: error.message });
 }
 

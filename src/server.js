@@ -1,7 +1,8 @@
+import { openLogs } from './lib/logging/index.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 
-function handleSignals(app, timeout) {
+function handleSignals(app, timeout, logs) {
   let closing = false;
   async function shutdown() {
     if (closing) return;
@@ -11,7 +12,12 @@ function handleSignals(app, timeout) {
       process.exit(1);
     }, timeout);
     try {
-      await app.close();
+      try {
+        await app.close();
+        logs.logger.info({ category: 'system' }, '服务已关闭');
+      } finally {
+        await logs.close();
+      }
       clearTimeout(timer);
     } catch {
       process.stderr.write('服务关闭失败\n');
@@ -25,14 +31,23 @@ function handleSignals(app, timeout) {
 async function start() {
   const config = loadConfig();
   const { host, port, shutdownTimeout } = config.app;
-  const app = buildApp({ config });
+  const logs = await openLogs(config.log).catch(() => {
+    throw new Error('日志初始化失败，请检查 LOG__DIR');
+  });
+  let app;
   try {
+    app = buildApp({ config, logger: logs.logger });
     await app.listen({ host, port });
-  } catch {
-    await app.close();
+  } catch (err) {
+    logs.logger.fatal({ category: 'system', err }, '服务启动失败');
+    try {
+      await app?.close();
+    } finally {
+      await logs.close();
+    }
     throw new Error('监听失败，请检查 APP__HOST 和 APP__PORT');
   }
-  handleSignals(app, shutdownTimeout);
+  handleSignals(app, shutdownTimeout, logs);
   if (port === 0) process.send?.({ port: app.server.address().port });
 }
 
