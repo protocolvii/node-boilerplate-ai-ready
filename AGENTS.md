@@ -8,7 +8,7 @@
 - 配置先看 `.env.example`、`src/config.js` 和 `test/unit/config.test.js`。新增键同步更新清单和测试。
 - 数据库先读 [数据库约定](docs/database.md)、`scripts/test-db.js` 和 `test/helpers/database.js`。新增业务表同步登记清表清单。用 `npm run test:integration` 串行验证。
 - 鉴权先读 [鉴权说明](docs/authentication.md)、src/lib/auth/ 和 test/integration/auth.test.js。受保护 controller 首行显式鉴权，跨域通过公开 service 调用（含 user/accounts.js）。不得绕过黑名单或记录凭据。项目码修改后运行 npm run error-codes:generate。
-- 接口从 `src/routes/index.js` 和 `test/http/` 开始。显式注册，不扫描目录。
+- 接口从 `src/routes/index.js` 和各域路由文件 `src/routes/<域>.js`（如 `authorizations.js`、`user.js`）开始。显式注册，不扫描目录；一个域一个路由文件，不把接口堆在 index。
 
 ## 硬约束
 
