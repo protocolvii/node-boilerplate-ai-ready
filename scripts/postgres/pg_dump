@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+const args = process.argv.slice(2);
+const target = new URL(args.pop());
+if (
+  target.host !== '127.0.0.1:' + process.env.DUMP_PORT ||
+  target.pathname !== '/' + encodeURIComponent(process.env.DUMP_DB)
+)
+  process.exit(1);
+const result = spawnSync(
+  'docker',
+  [
+    'exec',
+    process.env.DUMP_CONTAINER,
+    'pg_dump',
+    '-U',
+    process.env.DUMP_USER,
+    '-d',
+    process.env.DUMP_DB,
+    ...args
+  ],
+  { stdio: 'inherit' }
+);
+process.exit(result.status ?? 1);

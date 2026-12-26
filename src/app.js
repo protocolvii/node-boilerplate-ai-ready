@@ -5,7 +5,7 @@ import { handleError, installErrors } from './lib/error/handler.js';
 import { installValidation, parseQuery } from './lib/validation/index.js';
 import { registerRoutes } from './routes/index.js';
 
-export function buildApp({ config, logger = false, routes = registerRoutes }) {
+export function buildApp({ config, db = null, logger = false, routes = registerRoutes }) {
   const app = Fastify({
     logController: new AccessController(),
     requestIdHeader: false,
@@ -15,6 +15,7 @@ export function buildApp({ config, logger = false, routes = registerRoutes }) {
     frameworkErrors: handleError,
     ...(logger ? { loggerInstance: logger } : { logger: false })
   });
+  app.decorate('db', db);
   app.removeContentTypeParser('text/plain');
   installErrors(app);
   installValidation(app);

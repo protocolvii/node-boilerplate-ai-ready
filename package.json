@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run lint && npm run format:check && npm run error-codes:check",
+    "check": "npm run lint && npm run format:check && npm run error-codes:check && npm run check:migrations",
     "test": "node --test \"test/{unit,http}/**/*.test.js\"",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
     "test:http": "node --test \"test/http/**/*.test.js\"",
@@ -24,12 +24,19 @@
     "test:smoke": "node --test test/http/server.test.js test/http/logging.test.js test/unit/logging.test.js",
     "dev:setup": "node scripts/dev-setup.js",
     "deps:up": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml up -d --wait",
-    "deps:down": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml --profile auth down"
+    "deps:down": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml --profile auth down",
+    "db:new": "node --env-file=.env.local scripts/db.js new",
+    "db:migrate": "node --env-file=.env.local scripts/db.js migrate",
+    "db:status": "node --env-file=.env.local scripts/db.js status",
+    "db:dump": "node --env-file=.env.local scripts/db.js dump",
+    "db:rollback": "node --env-file=.env.local scripts/db.js rollback",
+    "check:migrations": "node scripts/check-migrations.js"
   },
   "dependencies": {
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "fastify": "5.12.10",
+    "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-roll": "4.0.0",
     "qs": "6.17.2"

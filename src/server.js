@@ -1,3 +1,4 @@
+import { createPool } from './lib/db/index.js';
 import { openLogs } from './lib/logging/index.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -35,13 +36,17 @@ async function start() {
     throw new Error('日志初始化失败，请检查 LOG__DIR');
   });
   let app;
+  let db;
   try {
-    app = buildApp({ config, logger: logs.logger });
+    if (config.db) db = createPool(config.db, logs.logger);
+    app = buildApp({ config, db, logger: logs.logger });
+    if (db) app.addHook('onClose', async () => db.end());
     await app.listen({ host, port });
   } catch (err) {
     logs.logger.fatal({ category: 'system', err }, '服务启动失败');
     try {
-      await app?.close();
+      if (app) await app.close();
+      else await db?.end();
     } finally {
       await logs.close();
     }
