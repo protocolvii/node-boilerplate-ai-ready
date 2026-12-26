@@ -1,6 +1,7 @@
 import { parse } from '../../scripts/contract/parse.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { stringify } from 'yaml';
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -55,6 +56,8 @@ test('锁定 Git 快照，拒绝项目码冲突、内容及来源漂移', async 
   const origin = root + '/contracts';
   setup(origin);
   cpSync(fixture, origin, { recursive: true });
+  writeFileSync(origin + '/CONTRACT.yaml', stringify(read(fixture + '/CONTRACT.yaml')));
+  writeFileSync(origin + '/openapi.yaml', stringify(document()));
   const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
   git('init', '-q');
   git('add', 'contracts');
