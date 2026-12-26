@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { parse } from './contract/parse.js';
+import { existsSync } from 'node:fs';
+import { parse, readYaml, maxBytes, sizeError } from './contract/parse.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { inventory } from './contract/routes.js';
 import { load, sync } from './contract/files.js';
@@ -42,7 +42,12 @@ function baseline(file) {
   const base = process.env.CONTRACT_BASE ?? 'HEAD';
   assert.match(base, /^[a-zA-Z0-9][\w./~^-]*$/);
   const path = 'contracts/' + file;
-  const result = spawnSync('git', ['show', base + ':' + path], { encoding: 'utf8' });
+  const result = spawnSync('git', ['show', base + ':' + path], {
+    encoding: 'utf8',
+    maxBuffer: maxBytes
+  });
+  if (result.error?.code === 'ENOBUFS') throw sizeError();
+  if (result.error) throw result.error;
   if (result.status === 0) return parse(result.stdout);
   if (process.env.CONTRACT_BASE) execFileSync('git', ['rev-parse', '--verify', base + '^{commit}']);
   return null;
@@ -51,7 +56,7 @@ const previous = baseline('CONTRACT.yaml');
 if (command === 'sync') sync(repo, revision, routes);
 if (command === 'inspect' || command === 'sync') {
   const path = 'contracts/openapi.yaml';
-  diff(baseline('openapi.yaml') ?? {}, existsSync(path) ? parse(readFileSync(path, 'utf8')) : {});
+  diff(baseline('openapi.yaml') ?? {}, existsSync(path) ? parse(readYaml(path)) : {});
 }
 const contract = load(routes);
 if (previous?.mode === 'upstream') {

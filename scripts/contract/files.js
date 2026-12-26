@@ -11,7 +11,7 @@ import {
   lstatSync
 } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { parse } from './parse.js';
+import { parse, readYaml, checkSize } from './parse.js';
 import { inspect } from './openapi.js';
 
 const role = 'CONTRACT.yaml';
@@ -33,7 +33,7 @@ function read(dir) {
         assert.ok(item.isFile() && managed.test(file), file);
         files[file] = readFileSync(join(dir, file), 'utf8');
       }
-    } else files[name] = readFileSync(path, 'utf8');
+    } else files[name] = readYaml(path);
   }
   return files;
 }
@@ -90,7 +90,11 @@ export function sync(repo, revision, routes, dir = 'contracts') {
     .trim()
     .split('\n')) {
     const name = path.slice('contracts/'.length);
-    if (name === role || managed.test(name)) files[name] = git('show', revision + ':' + path);
+    if (name === role || managed.test(name)) {
+      const ref = revision + ':' + path;
+      if (name.endsWith('.yaml')) checkSize(Number(git('cat-file', '-s', ref)));
+      files[name] = git('show', ref);
+    }
   }
   const { metadata } = validate(files, routes);
   assert.equal(metadata.mode, 'origin');

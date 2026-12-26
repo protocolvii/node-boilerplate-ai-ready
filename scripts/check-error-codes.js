@@ -1,4 +1,4 @@
-import { parse } from './contract/parse.js';
+import { parse, readYaml } from './contract/parse.js';
 import assert from 'node:assert/strict';
 import registry from '../docs/system-error-codes.json' with { type: 'json' };
 import { codes } from '../src/lib/error/codes.js';
@@ -13,8 +13,8 @@ for (const { key, errcode, http } of registry) {
   assert.ok(codes[key].message, key);
 }
 
-// 采用 YAML 1.2 的 JSON 子集，运行时只加载生成的本地模块。
-const project = parse(readFileSync('contracts/error-codes.yaml', 'utf8'));
+// 运行时只加载生成的本地模块。
+const project = parse(readYaml('contracts/error-codes.yaml'));
 const used = new Set(registry.map(row => row.errcode));
 let doc =
   '# 项目错误码\n\n由 contracts/error-codes.yaml 生成，禁止手改。\n\n|名称|错误码|HTTP|含义|\n|---|---|---|---|\n';
