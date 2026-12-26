@@ -1,3 +1,4 @@
+import { contractClient } from '../helpers/contract.js';
 import assert from 'node:assert/strict';
 import test, { beforeEach, after } from 'node:test';
 import { execFileSync, spawnSync, fork } from 'node:child_process';
@@ -47,7 +48,7 @@ await redis.connect();
 const logs = capture();
 const app = buildApp({ config: config(), db, redis, logger: logs.logger });
 after(() => app.close());
-const api = requests(app);
+const api = requests(await contractClient(app));
 const password = vector.password;
 const validate = createCompiler();
 const tokens = validate({ schema: tokenResponse });
