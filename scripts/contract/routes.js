@@ -14,14 +14,14 @@ export const baseline = {
 export async function inventory() {
   const app = buildApp({ config: config() });
   const routes = new Map();
-  app.addHook('onRoute', ({ method, url, config, schema }) => {
+  app.addHook('onRoute', ({ method, url, config, schema, handler }) => {
     if (method === 'HEAD' || (method === 'GET' && url === '/health/live')) return;
     const key = method + ' ' + url.replace(/:(\w+)/g, '{$1}');
     const { operationId, scope } = config;
     assert.ok(operationId && !routes.has(operationId), key + ' 缺失或重复 operationId');
     assert.ok(scope === null || typeof scope === 'string', key + ' 缺少 scope 声明');
     assert.equal(schema?.response, undefined, key);
-    routes.set(operationId, { key, scope, schema });
+    routes.set(operationId, { key, scope, schema, handler });
   });
   try {
     await app.ready();
