@@ -1,0 +1,41 @@
+# 契约接入与验收
+
+默认不接入。保留 contracts/error-codes.yaml 即可运行全部开发检查。启动只读本地代码和运行配置，生产无需契约、测试夹具或开发依赖。响应 Schema 留在域内 schemas.js，禁止注册 schema.response。
+
+## 三种工作方式
+
+- 无声明时，`npm run test:contract` 报告「未接入外部契约」，检查登记表、生成文件和实际路由。残留未声明的快照会报错。
+- 整仓 origin 维护唯一源。仅在尚未接入的工作区，用下列命令试用内置草稿。保留已有项目码登记表。正式采用前填写实际 source，version 须与 info.version 相同。
+- 整仓 upstream 提交只读快照。先确认唯一来源、版本和授权，再从已核实的本地 Git 仓库同步。禁止手改或重算锁。
+
+```sh
+cp -R test/fixtures/origin/. contracts/
+npm run contract:inspect
+npm run test:contract
+```
+
+以下同步命令适用于未接入或已是同源 upstream 的工作区。参数为本地源仓库和完整提交号。源仓库该提交的 contracts/ 必须声明 origin。
+
+```sh
+npm run contract:sync -- "$SOURCE_REPO" "$(git -C "$SOURCE_REPO" rev-parse "$TAG^{commit}")"
+npm run contract:check
+npm run verify
+```
+
+只同步 openapi.yaml、error-codes.yaml、modules 和 examples 下的单层 Markdown 及 CONTRACT.yaml。内置模块要求 modules/auth.md 和 examples/auth.md。项目码表有差异或涉及删除时停止，先列出差异并与唯一源协调，禁止自动覆盖或重编号。系统码沿用 docs/system-error-codes.json，生成物按 README 检查。不要在 source 里写入凭据。
+
+同步校验源声明的 tag（如有）指向所选 commit，记录来源、版本、完整 commit、pulled_at 和 SHA-256。离线检查覆盖文件内容与声明元数据，Git 基线额外防止撤销只读角色、更换来源或同一提交换锁。摘要不证明来源身份。合入前从可信源复核提交与 tag，审查锁文件变化。默认与 HEAD 对比，CI 设置 CONTRACT_BASE 为合入前提交。远程不可用时明确记录未核验。
+
+## 状态和体检
+
+沿用 YAML 1.2 的 JSON 子集，双引号键，拒绝重复键。参考 [角色示例](../test/fixtures/origin/CONTRACT.yaml)。draft 仅预检。业务决定明确、跨端无已知冲突、验收可复现、影响范围和授权明确后，由源维护者确认 frozen、tag 和 scope（冻结的 operationId 数组）。工具不会自动冻结。变更时先用 `npm run contract:inspect` 对比上次提交，核对新增、删除、改名、共享组件和受影响的冻结操作，按域局部修改。
+
+路由必须按业务域拆成 src/routes/health.js、authorizations.js、user.js 等，index.js 只做显式注册。业务路由 config 声明唯一 operationId 和 scope，公开操作用 null。鉴权仍由 controller 首行显式执行。检查启用鉴权的 Fastify 实际路由，排除存活检查和自动 HEAD。OpenAPI 3.1 的 security 使用空数组或 bearer 角色数组。
+
+`npm run check` 含静态契约检查。`npm run test:contract` 在已接入时串行运行真实集成套件，需 Docker 和 dbmate。`npm run verify` 无论角色均运行静态、单元、HTTP、覆盖率及集成检查，复用同一轮集成做契约对照。单跑业务验收用 `npm run test:integration`。测试库的锁、身份校验与清表见[数据库约定](database.md)。
+
+## 检查边界
+
+静态检查覆盖方法、路径、参数名与必填、身份、成功状态和错误码。支持文档内组件引用，Schema 用 Ajv 2020，禁止默认值、转换和删除字段。错误结构显式声明必填 errcode 和 errmsg，按状态使用 const 或 enum。系统和项目码不得混用。测试对五个操作的 JSON 请求、会话 UUID、真实响应和空体逐次检查。注销和改密沿用已实现的 204 空体，与规划 v3 第 12.1 节的 200 空体有差异。
+
+业务规则由人审查，验收例子 A1–A5 对应 test/integration/auth.test.js 中的登录、并发刷新、跨会话、撤销失败与改密失败用例。新增操作时同步补充域规格、独立数据和副作用断言，扩展 test/helpers/contract.js 的请求参数提取。工具不执行任意 Markdown，也不证明两个 Schema 对所有输入等价。

@@ -26,3 +26,5 @@
 修改请求校验或错误处理先读 [校验约定](docs/validation.md)、`src/lib/validation/`、`src/lib/error/` 和 `test/http/validation.test.js`。扩展注解和格式必须逐项登记并补正反例。
 
 日志与请求生命周期先读 [日志约定](docs/logging.md) 和 `src/lib/logging/`。只传固定消息和选定字段，异常由统一入口记录一次。文件测试使用临时目录。
+
+接收或维护契约先读 [契约开发](docs/contract-development.md) 和 contracts/README.md。整仓只声明一个角色。先运行 npm run contract:inspect，核对来源、版本、冻结范围和操作差异。禁止手改 upstream 或自动冻结。业务路由按域声明 operationId 和 scope，新增验收用例独立准备数据并断言副作用。运行 npm run test:contract 和 npm run verify，未接入或草稿不得报告正式验收通过。

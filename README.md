@@ -39,3 +39,7 @@ npm run dev
 ## 日志
 
 用 `curl -i http://127.0.0.1:3000/health/live` 查看 X-Request-Id。默认开发日志见 `logs/development/worker-0/current.log`。[日志约定](docs/logging.md)说明查看、清理与部署隔离。用 `npm run test:smoke` 验证请求终态、滚动与退出刷新。
+
+## 可选契约
+
+默认无外部契约。`npm run contract:inspect` 查看角色和操作差异，`npm run contract:check` 做静态对照，`npm run test:contract` 在接入后运行真实业务验收。未接入时只检查内部规范。`npm run verify` 在两种情况下都运行 HTTP 和真实集成测试。见[契约开发](docs/contract-development.md)。
