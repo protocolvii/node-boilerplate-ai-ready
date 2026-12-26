@@ -1,7 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readdir, readFile, readlink } from 'node:fs/promises';
+import { mkdir, writeFile, symlink, readdir, readFile, readlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { capture, temporary, validate } from '../helpers/logging.js';
 import { openLogs, rotation } from '../../src/lib/logging/index.js';
@@ -56,7 +57,10 @@ test('跨日不滚动，按大小滚动，重启后仍只保留五份历史', { 
       await new Promise(resolve => logs.logger.flush(resolve));
       assert.equal(await current(), before);
       for (let i = 0; i < count; i++) {
-        const done = once(logs.stream, 'cleanup-complete');
+        const done = Promise.all([
+          once(logs.stream, 'cleanup-complete'),
+          once(logs.stream, 'ready')
+        ]);
         logs.logger.info('x'.repeat(1200));
         await done;
       }
@@ -72,4 +76,24 @@ test('跨日不滚动，按大小滚动，重启后仍只保留五份历史', { 
     }
     assert.match(await readFile(join(folder, 'current.log'), 'utf8'), /关闭前/);
   }
+});
+
+test('清理仅删除当前开发环境编号文件和活动链接，不跟随目录链接', async t => {
+  const dir = await temporary(t);
+  const folder = mode => join(dir, mode, 'worker-0');
+  for (const mode of ['development', 'production']) {
+    await mkdir(folder(mode), { recursive: true });
+    await writeFile(join(folder(mode), 'app.1.log'), '保留');
+  }
+  await writeFile(join(folder('development'), 'other.log'), '保留');
+  await symlink('app.1.log', join(folder('development'), 'current.log'));
+  await symlink(folder('production'), join(dir, 'development', 'worker-1'));
+  const run = mode =>
+    spawnSync(process.execPath, ['scripts/clean-logs.js'], {
+      env: { NODE_ENV: mode, LOG__DIR: dir }
+    });
+  assert.equal(run('production').status, 1);
+  assert.equal(run('development').status, 0);
+  assert.deepEqual(await readdir(folder('development')), ['other.log']);
+  assert.deepEqual(await readdir(folder('production')), ['app.1.log']);
 });

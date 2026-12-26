@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import pino from 'pino';
 import roll from 'pino-roll';
@@ -32,7 +32,7 @@ function exception(error, level) {
       String(error?.stack ?? '')
         .split('\n')
         .map(line => line.replace('file:///', '/'))
-        .filter(line => /^    at .+\.m?js:\d+:\d+\)?$/.test(line) && !unsafe.test(line))
+        .filter(line => /^ {4}at .+\.m?js:\d+:\d+\)?$/.test(line) && !unsafe.test(line))
         .slice(0, 20)
         .join('\n')
         .slice(0, 8192) || type;
@@ -75,7 +75,7 @@ export const rotation = {
   size: '1g',
   mkdir: true,
   symlink: true,
-  limit: { count: 5, removeOtherLogFiles: true }
+  limit: { count: 5 }
 };
 
 export async function openLogs(config, size = rotation.size) {
@@ -83,11 +83,28 @@ export async function openLogs(config, size = rotation.size) {
   await mkdir(directory, { recursive: true });
   const stream = await roll({ ...rotation, size, file: resolve(directory, 'app.log') });
   await once(stream, 'ready');
+  // pino-roll 的跨进程清理可能把新文件也计入历史。让它管理本次
+  // 启动以来的文件，旧历史随每次成功打开新文件逐份淘汰。
+  const previous = (await readdir(directory))
+    .filter(name => /^app\.\d+\.log$/.test(name) && resolve(directory, name) !== stream.file)
+    .sort((a, b) => Number(a.split('.')[1]) - Number(b.split('.')[1]));
+  let slots = rotation.limit.count;
+  async function trimHistory() {
+    while (previous.length > slots) await unlink(resolve(directory, previous.shift()));
+  }
+  await trimHistory();
+  let cleanup = Promise.resolve();
+  stream.on('ready', () => {
+    if (!previous.length) return;
+    slots = Math.max(0, slots - 1);
+    cleanup = cleanup.then(trimHistory).catch(error => stream.emit('error', error));
+  });
   const logger = createLogger(config, stream);
   async function close() {
     const closed = once(stream, 'close');
     stream.end();
     await closed;
+    await cleanup;
   }
   return { logger, stream, close };
 }

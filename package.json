@@ -19,7 +19,9 @@
     "test:http": "node --test \"test/http/**/*.test.js\"",
     "verify": "npm run check && npm test && npm run test:coverage",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=70 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov \"test/{unit,http}/**/*.test.js\" && node scripts/check-coverage.js",
-    "error-codes:check": "node scripts/check-error-codes.js"
+    "error-codes:check": "node scripts/check-error-codes.js",
+    "clean:logs": "node scripts/clean-logs.js",
+    "test:smoke": "node --test test/http/server.test.js test/http/logging.test.js test/unit/logging.test.js"
   },
   "dependencies": {
     "ajv": "8.20.0",
