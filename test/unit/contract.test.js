@@ -12,11 +12,13 @@ import {
   mkdirSync
 } from 'node:fs';
 import { temporary } from '../helpers/logging.js';
-import { inventory } from '../../scripts/contract/routes.js';
+import { baseline, inventory } from '../../scripts/contract/routes.js';
 import { inspect } from '../../scripts/contract/openapi.js';
 import { load, sync } from '../../scripts/contract/files.js';
 
-const routes = await inventory();
+// 示例只覆盖内置操作，未接入契约的项目可以独立新增其他业务路由。
+const registered = await inventory();
+const routes = new Map(Object.keys(baseline).map(id => [id, registered.get(id)]));
 const read = file => parse(readFileSync(file, 'utf8'));
 const fixture = 'test/fixtures/origin';
 const project = read('contracts/error-codes.yaml');
@@ -85,6 +87,8 @@ test('锁定 Git 快照，拒绝项目码冲突、内容及来源漂移', async 
 });
 
 test('双向覆盖、权限、参数、状态和错误码漂移均被拒绝', () => {
+  const extra = new Map(routes).set('extra', { key: 'GET /extra' });
+  assert.throws(() => inspect(document(), extra, project), /契约缺少路由 extra/);
   for (const mutate of [
     d => delete d.paths['/user'],
     d => (d.paths['/extra'] = { get: { operationId: 'extra' } }),
