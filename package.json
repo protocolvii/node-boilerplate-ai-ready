@@ -15,7 +15,8 @@
     "check": "npm run lint && npm run format:check",
     "test": "node --test \"test/{unit,http}/**/*.test.js\"",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
-    "test:http": "node --test \"test/http/**/*.test.js\""
+    "test:http": "node --test \"test/http/**/*.test.js\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=70 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov \"test/{unit,http}/**/*.test.js\" && node scripts/check-coverage.js"
   },
   "dependencies": {
     "fastify": "5.12.10"

@@ -1,0 +1,22 @@
+# 开发约定
+
+独立后端脚手架，使用 Node.js 22、纯 JavaScript、原生 ESM 和 Fastify。契约可选，运行时不读契约。当前仅有存活检查。
+
+## 按任务阅读
+
+- 启动和退出先看 [README](README.md)、`src/server.js` 和 `src/app.js`。只有入口负责监听和进程信号。
+- 配置先看 `.env.example`、`src/config.js` 和 `test/unit/config.test.js`。新增键同步更新清单和测试。
+- 接口从 `src/routes/index.js` 和 `test/http/` 开始。显式注册，不扫描目录。
+
+## 硬约束
+
+- 业务按域分层，routes → controller → service → model。controller 不写 SQL，service 不接收完整请求，model 不处理 HTTP。跨域调用公开 service。
+- 请求使用本地 Schema，不隐式转换 JSON 请求体。响应 Schema 仅供测试和契约对照，禁止注册到路由。不改只读契约，不混用业务码与系统码。
+- 数据库基线为 PostgreSQL、dbmate 和手写 SQL。禁止手改已发布迁移与生成的结构文件，禁止在开发库执行测试清表。
+- 不提交秘密、本地环境文件或内部地址，不记录完整请求体。测试实例由创建者关闭。禁止删测、跳过用例或降低门槛来通过验收。
+
+## 命令与交付
+
+按 README 注入环境变量后用 `npm run dev` 开发。提交前运行 `npm run check`、`npm test` 和 `npm run test:coverage`。覆盖率要求行和函数各 80%，分支 70%。
+
+基线内的局部调整直接执行。新增依赖、权限或表结构方向变更、额外成本与不可逆操作先确认，仅暂停受影响部分。未经授权不提交、推送或部署。收尾列出改动、验证结果、未验证项和待决事项。

@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import test from 'node:test';
+import { loadConfig } from '../../src/config.js';
+
+const env = { APP__HOST: 'localhost', APP__PORT: '65535' };
+
+test('转换端口与限制值，配置只读', () => {
+  const { app } = loadConfig({ ...env, APP__BODY_LIMIT: '512', APP__SHUTDOWN_TIMEOUT: '20' });
+  assert.deepEqual(app, { host: 'localhost', port: 65535, bodyLimit: 512, shutdownTimeout: 20 });
+  assert.ok(Object.isFrozen(app));
+});
+
+test('区分缺失、空白和类型错误', () => {
+  assert.throws(() => loadConfig({}), /APP__HOST 未设置/);
+  assert.throws(() => loadConfig({ ...env, APP__HOST: ' ' }), /不能为空/);
+  assert.throws(() => loadConfig({ ...env, APP__PORT: 80 }), /字符串/);
+});
+
+test('拒绝非法主机、端口、请求体上限和超时', () => {
+  for (const [key, values] of Object.entries({
+    APP__HOST: ['999.0.0.1', 'bad host'],
+    APP__PORT: ['0', '-1', '65536', '1.5', '1e3', '80x'],
+    APP__BODY_LIMIT: ['0', ''],
+    APP__SHUTDOWN_TIMEOUT: ['2147483648']
+  })) {
+    for (const value of values) {
+      assert.throws(() => loadConfig({ ...env, [key]: value }), new RegExp(key));
+    }
+  }
+});
+
+for (const port of [undefined, 'invalid-value']) {
+  test('端口' + (port ? '非法' : '缺失') + '时入口启动失败且不输出配置值', () => {
+    const result = spawnSync(process.execPath, ['src/server.js'], {
+      env: { APP__HOST: '127.0.0.1', APP__PORT: port },
+      encoding: 'utf8',
+      timeout: 5000
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /APP__PORT/);
+    assert.doesNotMatch(result.stderr, /invalid-value/);
+  });
+}
