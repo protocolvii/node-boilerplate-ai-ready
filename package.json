@@ -17,7 +17,7 @@
     "test": "node --test \"test/{unit,http}/**/*.test.js\"",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
     "test:http": "node --test \"test/http/**/*.test.js\"",
-    "verify": "npm run check && npm test && npm run test:coverage",
+    "verify": "npm run check && npm test && npm run test:coverage && npm run test:integration",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=70 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov \"test/{unit,http}/**/*.test.js\" && node scripts/check-coverage.js",
     "error-codes:check": "node scripts/check-error-codes.js",
     "clean:logs": "node scripts/clean-logs.js",
@@ -30,7 +30,9 @@
     "db:status": "node --env-file=.env.local scripts/db.js status",
     "db:dump": "node --env-file=.env.local scripts/db.js dump",
     "db:rollback": "node --env-file=.env.local scripts/db.js rollback",
-    "check:migrations": "node scripts/check-migrations.js"
+    "check:migrations": "node scripts/check-migrations.js",
+    "test:integration": "node scripts/test-db.js",
+    "test:db:reset": "node scripts/test-db.js reset"
   },
   "dependencies": {
     "ajv": "8.20.0",

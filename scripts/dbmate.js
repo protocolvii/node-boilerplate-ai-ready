@@ -29,3 +29,8 @@ export function dumpEnv(db, container) {
     DUMP_DB: db.database
   };
 }
+
+export function normalizeDump(sql) {
+  // pg_dump 每次生成随机的 psql 限制键。
+  return sql.replace(/^(\\(?:un)?restrict) [a-zA-Z0-9]+$/gm, '$1');
+}
