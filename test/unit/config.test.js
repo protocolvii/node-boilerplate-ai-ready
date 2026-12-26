@@ -72,3 +72,29 @@ test('按环境选择日志级别并校验覆盖值和目录', () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /LOG__LEVEL/);
 });
+
+test('数据库配置成组校验，读取文件凭证', () => {
+  const input = {
+    ...env,
+    DB__HOST: '127.0.0.1',
+    DB__PORT: '5432',
+    DB__NAME: 'sample',
+    DB__USER: 'sample',
+    DB__PASSWORD_FILE: 'package.json'
+  };
+  const { db } = loadConfig(input);
+  assert.ok(Object.isFrozen(db));
+  assert.equal(db.max, 10);
+  assert.equal(db.port, 5432);
+  assert.match(db.password, /node-boilerplate/);
+  for (const [key, value] of Object.entries({
+    DB__HOST: 'bad host',
+    DB__PORT: '65536',
+    DB__NAME: '',
+    DB__USER: undefined,
+    DB__POOL_MAX: '0',
+    DB__PASSWORD_FILE: 'missing-file'
+  })) {
+    assert.throws(() => loadConfig({ ...input, [key]: value }), new RegExp(key));
+  }
+});

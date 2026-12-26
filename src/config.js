@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import pkg from '../package.json' with { type: 'json' };
 import { isIP } from 'node:net';
 
@@ -18,8 +19,8 @@ function integer(env, key, max, fallback) {
   return Number(value);
 }
 
-export function loadConfig(env = process.env) {
-  const host = required(env, 'APP__HOST');
+function hostname(env, key) {
+  const host = required(env, key);
   const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
   if (
     !isIP(host) &&
@@ -27,8 +28,30 @@ export function loadConfig(env = process.env) {
       /^[0-9.]+$/.test(host) ||
       !host.split('.').every(part => label.test(part)))
   ) {
-    throw new Error('APP__HOST 必须是 IP 地址或主机名');
+    throw new Error(key + ' 必须是 IP 地址或主机名');
   }
+  return host;
+}
+
+export function databaseConfig(env) {
+  const host = hostname(env, 'DB__HOST');
+  const port = integer(env, 'DB__PORT', 65535);
+  const database = required(env, 'DB__NAME');
+  const user = required(env, 'DB__USER');
+  const max = integer(env, 'DB__POOL_MAX', 1000, 10);
+  const file = required(env, 'DB__PASSWORD_FILE');
+  let password;
+  try {
+    password = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
+  } catch {
+    throw new Error('DB__PASSWORD_FILE 无法读取');
+  }
+  if (!password.trim()) throw new Error('DB__PASSWORD_FILE 内容为空');
+  return Object.freeze({ host, port, database, user, max, password });
+}
+
+export function loadConfig(env = process.env) {
+  const host = hostname(env, 'APP__HOST');
   const mode = env.NODE_ENV ?? 'development';
   const defaults = {
     local: 'debug',
@@ -52,6 +75,7 @@ export function loadConfig(env = process.env) {
   });
   return Object.freeze({
     log,
+    db: Object.keys(env).some(key => key.startsWith('DB__')) ? databaseConfig(env) : undefined,
     app: Object.freeze({
       host,
       port: env.NODE_ENV === 'test' && env.APP__PORT === '0' ? 0 : integer(env, 'APP__PORT', 65535),

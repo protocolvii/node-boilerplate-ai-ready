@@ -1,0 +1,17 @@
+name: node-ai-backend-test
+services:
+  postgres:
+    image: mirror.gcr.io/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    ports: ['127.0.0.1::5432']
+    environment:
+      POSTGRES_DB: backend_test
+      POSTGRES_USER: backend_test
+      POSTGRES_PASSWORD: test_only
+    volumes: [data:/var/lib/postgresql]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'backend_test', '-d', 'backend_test']
+      interval: 1s
+      timeout: 3s
+      retries: 45
+volumes:
+  data:

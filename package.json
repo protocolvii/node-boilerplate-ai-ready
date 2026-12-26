@@ -8,7 +8,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "node --watch src/server.js",
+    "dev": "node --env-file=.env.local --watch src/server.js",
     "start": "node src/server.js",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -21,7 +21,10 @@
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=70 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov \"test/{unit,http}/**/*.test.js\" && node scripts/check-coverage.js",
     "error-codes:check": "node scripts/check-error-codes.js",
     "clean:logs": "node scripts/clean-logs.js",
-    "test:smoke": "node --test test/http/server.test.js test/http/logging.test.js test/unit/logging.test.js"
+    "test:smoke": "node --test test/http/server.test.js test/http/logging.test.js test/unit/logging.test.js",
+    "dev:setup": "node scripts/dev-setup.js",
+    "deps:up": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml up -d --wait",
+    "deps:down": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml --profile auth down"
   },
   "dependencies": {
     "ajv": "8.20.0",
