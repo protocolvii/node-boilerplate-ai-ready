@@ -1,3 +1,7 @@
-logs/
-.secrets/
-.env*
+**
+!package.json
+!package-lock.json
+!process.prod.json
+!src/
+!src/**/*.js
+!build/entrypoint.sh

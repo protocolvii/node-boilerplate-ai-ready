@@ -1,0 +1,13 @@
+{
+  "apps": [
+    {
+      "name": "backend",
+      "script": "src/server.js",
+      "exec_mode": "cluster",
+      "instances": "max",
+      "kill_timeout": 15000,
+      "min_uptime": "10s",
+      "max_restarts": 2
+    }
+  ]
+}

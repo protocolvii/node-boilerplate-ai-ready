@@ -39,7 +39,8 @@
     "contract:inspect": "node scripts/contract.js inspect",
     "contract:sync": "node scripts/contract.js sync",
     "contract:check": "node scripts/contract.js check",
-    "test:contract": "npm run error-codes:check && node scripts/contract.js test"
+    "test:contract": "npm run error-codes:check && node scripts/contract.js test",
+    "docker:build": "docker build -f build/Dockerfile -t node-backend:$(git rev-parse HEAD) ."
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",
@@ -50,6 +51,7 @@
     "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-roll": "4.0.0",
+    "pm2": "7.1.4",
     "qs": "6.17.2",
     "redis": "6.4.0"
   },
