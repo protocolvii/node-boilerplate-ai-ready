@@ -1,0 +1,43 @@
+# PostgreSQL 与迁移
+
+## 本地工具
+
+使用本机 Docker 引擎、Compose 和 Git。两个编排按摘要固定 PostgreSQL 19.0。下载 [dbmate 2.39.0 官方发布](https://github.com/amacneil/dbmate/releases/tag/v2.39.0)中与系统、架构匹配的预编译文件。在 macOS 或 Linux 上将下载文件安装为 PATH 中的独立命令，例如在下载目录运行以下命令（Apple Silicon）。
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 dbmate-macos-arm64 "$HOME/.local/bin/dbmate"
+export PATH="$HOME/.local/bin:$PATH"
+dbmate --version
+```
+
+脚本检查版本为 2.39.0。无需全局 npm 包或宿主机 pg_dump。导出时仅给 dbmate 子进程设置专用 PATH，适配器核对回环端口和库名，调用对应容器内的 pg_dump 19.0，通过容器本地套接字访问。迁移和导出都使用本地 Docker，勿切换到远程上下文。
+
+## 开发实例
+
+`npm run dev:setup` 按 .env.example 补齐 .env.local，用回环 bind 探测并保留 PostgreSQL 和 Redis 的端口配置。已有非空项和凭证保留。首次生成的随机开发密码位于 .secrets/postgres，配置中只写路径。自定义路径需自行提供非空文件。已有数据卷不会因更换文件而自动修改密码。勿提交本地配置或凭证。
+
+`npm run deps:up` 等待 PostgreSQL 健康检查。Redis 仅预留 auth profile，M5 启用。端口冲突时先检查占用者，确认要换端口再依次执行 `npm run deps:down`、`npm run dev:setup -- --reselect`、`npm run deps:up`。同名环境变量优先于 .env.local，请避免残留的导出值。
+
+一旦设置任一 DB__ 项，必须提供主机、端口、库名、用户名及密码文件。池上限默认 10，允许 1–1000。入口创建池并注册关闭钩子，注入 app.db。测试自行创建的池由创建者 end。连接按需建立。checkDatabase 执行 SELECT 1，HTTP 就绪检查留到 M8。
+
+## SQL 与迁移
+
+服务层用 `transaction(pool, async client => …)` 划定事务，所有参与的 model 共用该 client。普通查询用 pool.query，值用 $1 等参数绑定。不得隐式嵌套事务。失败回滚并释放连接，回滚失败时丢弃连接。唯一冲突可用 isUniqueViolation 识别。
+
+初始迁移仅创建 app schema。表名显式限定为 app 下的 snake_case 名称。普通对象使用 identity 整数 id、原生 uuid、UTC 时间语义的 timestamptz 和 is_del。bigint 转换前检查安全范围。使用 pk_、uk_、idx_、ck_ 前缀，软删唯一约束用部分唯一索引 WHERE is_del = 0。注释表、关键字段和状态，不建物理外键。
+
+1. 用 `npm run db:new -- create_example` 创建 UTC 时间戳迁移。一次只处理一组变化。不可逆操作写清数据影响与恢复方案。
+2. 用 `npm run db:migrate` 应用到已启动的开发容器，`npm run db:status` 确认 Pending 为 0。仅对确认可逆且数据可恢复的最后一条迁移执行 `npm run db:rollback`。
+3. 迁移和回退成功后显式调用 dbmate dump。可用 `npm run db:dump` 重试导出。忽略随机限制键后有差异才替换 db/schema.sql，提交工具原始输出，严禁手改。导出失败时先查迁移状态。
+4. `npm run check:migrations` 检查日期、命名、重复版本和 SHA-256。默认对比 HEAD，CI 用 MIGRATIONS_BASE 指定可信的上次发布提交并获取其 Git 对象。禁止改名、删除或改写已发布文件。修正用新迁移。后续发布需补上版数据升级和约束兼容用例。
+
+## 测试实例
+
+只通过 `npm run test:integration` 或 `npm run test:db:reset` 进入。独立项目 node-ai-backend-test 只加载 compose.test.yaml。固定公开测试凭证仅限此容器。脚本移除外部 DATABASE_URL、PG 和开发 DB__ 变量，按实际回环映射组装连接。禁止外部指定测试端口或 URL。迁移前核验实际数据库、登录用户和当前角色。测试迁移强制 --no-dump-schema，结构对照使用临时目录。空库验证初始迁移的应用、回退、重新应用，再重复迁移并核对状态。
+
+文件按 --test-concurrency=1 运行，文件内也保持串行。每例 beforeEach 调用 resetDatabase，同一事务内重新验明身份并按固定清单 TRUNCATE … RESTART IDENTITY。禁止 CASCADE，保留 schema_migrations 和基础字典。M4 业务清单为空，仅在测试会话创建临时夹具。新增业务表必须同步更新清单。
+
+本地退出删除容器和网络，保留独立测试卷。设置 CI=1 会在前后销毁测试卷。每个用户通过 ~/.node-ai-backend-test.lock 目录跨工作树互斥。同一 Docker 引擎不要跨用户并行运行。强制终止后，确认无在途任务才可用 rmdir 移除遗留空锁目录。
+
+需要并行工作树时改用动态项目名。达到约 20–30 个文件、200–300 个用例或热启动超过 30–60 秒时先评估分组库。迁移耗时超过总时长的 20–30% 时再评估模板克隆。

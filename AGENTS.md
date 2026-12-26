@@ -6,6 +6,7 @@
 
 - 启动和退出先看 [README](README.md)、`src/server.js` 和 `src/app.js`。只有入口负责监听和进程信号。
 - 配置先看 `.env.example`、`src/config.js` 和 `test/unit/config.test.js`。新增键同步更新清单和测试。
+- 数据库先读 [数据库约定](docs/database.md)、`scripts/test-db.js` 和 `test/helpers/database.js`。新增业务表同步登记清表清单。用 `npm run test:integration` 串行验证。
 - 接口从 `src/routes/index.js` 和 `test/http/` 开始。显式注册，不扫描目录。
 
 ## 硬约束
@@ -17,7 +18,7 @@
 
 ## 命令与交付
 
-按 README 注入环境变量后用 `npm run dev` 开发。提交前运行 `npm run check`、`npm test` 和 `npm run test:coverage`（或一次 `npm run verify`）。覆盖率要求行和函数各 80%，分支 70%。
+按 README 初始化开发配置后用 `npm run dev` 开发。提交前运行 `npm run check`、`npm test` 和 `npm run test:coverage`（或一次 `npm run verify`）。覆盖率要求行和函数各 80%，分支 70%。
 
 基线内的局部调整直接执行。新增依赖、权限或表结构方向变更、额外成本与不可逆操作先确认，仅暂停受影响部分。未经授权不提交、推送或部署。收尾列出改动、验证结果、未验证项和待决事项。
 
