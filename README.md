@@ -26,15 +26,15 @@ npm run dev
 
 ## 验证
 
-- `npm run check` 检查代码和格式，`npm run format` 写入格式修正。
+- `npm run check` 检查代码、格式、文档、模块结构、错误码、迁移与契约，`npm run format` 写入格式修正。
 - `npm test` 运行全部快速测试，也可分别运行 `npm run test:unit` 和 `npm run test:http`。
 - `npm run test:coverage` 检查覆盖率门槛和源文件清单。
 - `npm run test:integration` 串行运行真实 PostgreSQL 与 Redis 测试，`npm run test:db:reset` 迁移并清理测试业务数据。两者独立启动测试依赖，无需开发环境文件。
-- `npm run verify` 包含静态检查、快速测试、覆盖率和集成测试。CI 准备 Git 历史、Docker 和 dbmate 后执行 `npm ci && CI=1 MIGRATIONS_BASE=<上次发布提交> npm run verify`，首次发布可省略 MIGRATIONS_BASE。
+- `npm run verify` 包含静态检查、快速测试、覆盖率和集成测试。CI 准备 Git 历史、Docker 和 dbmate，设置 MIGRATIONS_BASE 指向上次发布提交后执行 `npm ci && CI=1 npm run verify`。首次发布可省略基线。CI 模式会清除专用测试卷。
 
 ## 请求校验与错误
 
-请求按本地 JSON Schema 2020-12 严格校验，失败仅返回 `{errcode, errmsg}`。见[校验约定](docs/validation.md)与[示例域](test/fixtures/sample/schemas.js)。`npm run error-codes:check` 核对系统码及[项目错误码](docs/error-codes.md)，项目码修改后使用 `npm run error-codes:generate` 同步常量和文档，已包含在 `npm run check` 中。
+请求按本地 JSON Schema 2020-12 严格校验，失败仅返回 `{errcode, errmsg}`。见[校验约定](docs/validation.md)与[示例域](test/fixtures/sample/schemas.js)。`npm run error-codes:check` 核对系统码及[项目错误码](docs/error-codes.md)，项目码修改后使用 `npm run error-codes:generate` 同步常量和文档。只读检查已包含在 `npm run check` 中。
 
 ## 日志
 
@@ -45,3 +45,9 @@ npm run dev
 开发工具支持 YAML 1.2 Core Schema 的单文档契约，限字符串键和 JSON 兼容数据，兼容原有 JSON 写法。生产运行时无需 YAML 依赖。
 
 默认无外部契约。`npm run contract:inspect` 查看角色和操作差异，`npm run contract:check` 做静态对照，`npm run test:contract` 在接入后运行真实业务验收。未接入时只检查内部规范。`npm run verify` 在两种情况下都运行 HTTP 和真实集成测试。见[契约开发](docs/contract-development.md)。
+
+## 开始开发
+
+先看[开发约定](AGENTS.md)和[配置清单](docs/configuration.md)。按[开发指南](docs/development.md)从[当前用户示例](docs/templates/module.md)追踪一个完整请求，再按[分层与命名](docs/architecture.md)、[接口协议](docs/api-conventions.md)扩展目标域。验证范围见[测试指南](docs/testing.md)。
+
+用 `npm run check:docs` 检查文档引用、命令、模块结构和[四个项目 Skill](docs/skills.md)。交接时查看[实现记录](docs/impl/)、[未决事项](docs/decisions/OPEN.md)和[开发记录](docs/devlog/)。
