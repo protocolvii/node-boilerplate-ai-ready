@@ -1,6 +1,6 @@
 # Node.js 后端脚手架
 
-使用原生 JavaScript ESM、Fastify 5 和 PostgreSQL 19。当前 HTTP 接口只有存活检查，无需外部契约。
+使用原生 JavaScript ESM、Fastify 5 和 PostgreSQL 19。内置存活检查、双令牌鉴权和当前用户接口，无需外部契约。
 
 ## 本地启动
 
@@ -14,9 +14,11 @@ npm run db:migrate
 npm run dev
 ```
 
+开发依赖包括 PostgreSQL 和 auth profile 的 Redis 8.12.2。首次使用请按[鉴权说明](docs/authentication.md)通过标准输入执行 `npm run admin:init -- <用户名>`。升级已有工作区需重新运行 dev:setup 补齐密钥文件配置。
+
 开发模式显式加载 `.env.local` 并监听源码变化。另开终端执行 `curl http://127.0.0.1:3000/health/live`，预期 HTTP 200 和 `{"status":"ok"}`。按 Ctrl+C 关闭服务，再用 `npm run deps:down` 停止依赖并保留数据。
 
-只验证存活时可省略整组 DB 配置，执行 `APP__HOST=127.0.0.1 APP__PORT=3000 npm start`。地址和端口必填，端口范围为 1–65535，仅测试环境允许 0。配置清单见 [.env.example](.env.example)。
+只验证存活时可省略全部 DB__、REDIS__ 和 AUTH__ 配置，执行 `APP__HOST=127.0.0.1 APP__PORT=3000 npm start`。地址和端口必填，端口范围为 1–65535，仅测试环境允许 0。配置清单见 [.env.example](.env.example)。
 
 ## 数据库
 
@@ -27,12 +29,12 @@ npm run dev
 - `npm run check` 检查代码和格式，`npm run format` 写入格式修正。
 - `npm test` 运行全部快速测试，也可分别运行 `npm run test:unit` 和 `npm run test:http`。
 - `npm run test:coverage` 检查覆盖率门槛和源文件清单。
-- `npm run test:integration` 串行运行真实数据库测试，`npm run test:db:reset` 迁移并清理测试业务数据。两者独立启动测试依赖，无需开发环境文件。
+- `npm run test:integration` 串行运行真实 PostgreSQL 与 Redis 测试，`npm run test:db:reset` 迁移并清理测试业务数据。两者独立启动测试依赖，无需开发环境文件。
 - `npm run verify` 包含静态检查、快速测试、覆盖率和集成测试。CI 准备 Git 历史、Docker 和 dbmate 后执行 `npm ci && CI=1 MIGRATIONS_BASE=<上次发布提交> npm run verify`，首次发布可省略 MIGRATIONS_BASE。
 
 ## 请求校验与错误
 
-请求按本地 JSON Schema 2020-12 严格校验，失败仅返回 `{errcode, errmsg}`。见[校验约定](docs/validation.md)与[示例域](test/fixtures/sample/schemas.js)。`npm run error-codes:check` 核对本地系统码登记与运行时定义，已包含在 `npm run check` 中。
+请求按本地 JSON Schema 2020-12 严格校验，失败仅返回 `{errcode, errmsg}`。见[校验约定](docs/validation.md)与[示例域](test/fixtures/sample/schemas.js)。`npm run error-codes:check` 核对系统码及[项目错误码](docs/error-codes.md)，项目码修改后使用 `npm run error-codes:generate` 同步常量和文档，已包含在 `npm run check` 中。
 
 ## 日志
 

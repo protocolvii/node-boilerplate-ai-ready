@@ -1,0 +1,49 @@
+# 鉴权与当前用户
+
+## 初始化
+
+按 README 初始化开发依赖并执行迁移。已有 M4 工作区也需再运行一次 `npm run dev:setup`。它会保留已有配置和密钥，并在缺失时生成两个独立的 32 字节随机密钥文件。`AUTH__JWT_KEY_FILE` 用于 HS256 签名，`AUTH__SUB_KEY_FILE` 用于 JWE dir / A256GCM。文件内容为 64 位十六进制。所有实例使用同一组密钥，环境之间隔离。更换任意一个密钥都会使原令牌失效。禁止打印整个配置。
+
+首次创建管理员时，在 Bash 或 zsh 执行以下命令。将 admin 替换为所需用户名。
+
+```sh
+( stty -echo; trap 'stty echo' EXIT; IFS= read -r pw && printf '%s' "$pw" | npm run admin:init -- admin )
+```
+
+输入密码后回车，终端不显示输入。也可以从秘密管理工具直接管道传入密码。命令使用环境变量或本地 .env.local 的数据库配置，从非交互标准输入读取 UTF-8，移除一个末尾换行。首次初始化在事务中锁表检查，已有未软删管理员时拒绝重复初始化。没有默认密码或应急主密码。该命令不用于重置密码。
+
+本地回环之外须使用受保护的链路。账号名为 1–100 个字符，密码为 1–1024 个字符，保留空白和大小写。客户端传原文。旧 MD5 + SHA-256 凭据不兼容，迁移需另行制定方案。
+
+## HTTP
+
+除登录外使用单个 `Authorization: Bearer <token>` 请求头。输入对象用 JSON。表中 id 为令牌响应里的会话 UUID。
+
+| 方法与路径                         | 凭证及输入                                             | 成功         |
+| ---------------------------------- | ------------------------------------------------------ | ------------ |
+| POST /authorizations               | username、password                                     | 200 令牌对象 |
+| PUT /authorizations/{auth_uuid}    | 该 id 的 refresh                                       | 200 令牌对象 |
+| DELETE /authorizations/{auth_uuid} | 该 id 的 access                                        | 204 空体     |
+| GET /user                          | access                                                 | 200 当前员工 |
+| PUT /user/password                 | access 和 old_password、new_password、confirm_password | 204 空体     |
+
+令牌对象包含 id、access_token、expires_in、refresh_token、created_at、updated_at。登录时两个时间一致，刷新保留创建时间，均为 UTC ISO 8601。当前员工仅返回 id、username、uuid、mobile、last_login_time、last_login_ip、user_type。此处 id 是员工整数主键。
+
+请求格式错误沿用[校验约定](validation.md)。凭证缺失、过期、类型或主体不匹配、已撤销及刷新重放返回 401 / 100403。身份有效但缺少权限返回 403 / 100404。Redis 无法确认撤销状态返回 503 / 400013。账号密码错误、禁用和改密规则见[项目错误码](error-codes.md)。以 contracts/error-codes.yaml 为唯一登记表，采用 YAML 1.2 的 JSON 子集。修改后运行 `npm run error-codes:generate` 并提交本地常量和文档，`npm run error-codes:check` 检查同步。运行时不读登记表。
+
+## 权限和会话
+
+受保护的 controller 第一行调用 authenticate，返回 id、scopes。操作会话时用 authenticateSession 额外取得 sid、jti 和 exp。先验签和检查有效期，再解密 user 命名空间下的主体，检查令牌类型、scope、会话绑定及 Redis 撤销状态。普通员工签发 ROLE_MEMBER，管理员 10 显式签发 ROLE_MEMBER 和 ROLE_ADMIN。ROLE_STUDENT 留给独立主体，员工表不签发。refresh 只有 ROLE_REFRESH_TOKEN。
+
+数据权限由 service 使用 src/lib/auth/ownership.js。canRead 要求可见范围与归属有交集，canWrite 要求管理范围覆盖全部归属，空归属拒绝。批量操作先检查每个目标，再执行写入。没有隐含管理员豁免。
+
+- AUTH__ACCESS_TTL 默认 7200 秒，AUTH__REFRESH_TTL 默认 604800 秒。每次登录建立独立会话，库中只存令牌标识和到期时间。登录验密后锁定用户行并复核 PHC，刷新、注销、改密使用相同锁顺序。
+- 刷新会同时替换两枚令牌。条件更新校验员工、会话、旧 refresh jti、状态和有效期。仅更新成功者撤销旧 access。客户端应一次保存两枚新令牌。
+- 注销只撤销当前会话。改密在同一事务内更新 PHC 并撤销该员工全部会话。撤销记录只追加，Redis 使用原 exp 作为绝对过期时间。各主机需要时钟同步。
+- 专用 Redis 使用 REDIS__HOST 和 REDIS__PORT。开发 auth profile 只映射回环端口。dev:setup 生成独立的 REDIS__PASSWORD_FILE，内容为 64 位小写十六进制。使用 noeviction，禁用 RDB 与 AOF，禁止部分清键、恢复旧快照或开放公网访问。普通检查一次 MGET 读取就绪标记和撤销键。服务启动及标记丢失时，从 PostgreSQL 重建未过期键，脚本最后发布标记。恢复持有事务级独占咨询锁，撤销写入持有同编号共享锁。
+- 先写入数据库事务内的审计，再写 Redis，最后提交。审计失败不更新缓存，Redis 失败回滚数据库。若缓存已写入而提交结果未知，保留拒绝直到到期，避免误放行。此时可能需要重新登录。恢复依据已提交的审计记录。审计表按事件追加，容量规划需考虑历史增长与启动时有效记录数。
+
+## 密码互验
+
+选用 @node-rs/argon2 2.2.2。M0 在 Darwin arm64 实测 argon2 0.45.3 在 Node 22.13.0 导入时崩溃，所选库在 22.13.0 与 22.23.2 均可加载并完成验证。新写入使用 Argon2id v19，m=65536 KiB、t=3、p=1，随机盐和 32 字节摘要。单列 password_hash 保存完整 PHC，验证参数从该串读取。每个并行散列约需 64 MiB 工作内存，部署时按进程和并发量预留。
+
+test/fixtures/password.json 含共享固定向量及 Python argon2-cffi 随机盐 t=4 样本。用 `node --test test/unit/auth.test.js` 验证原文、修改一个字符和随机盐。反向互验可将 hashPassword 输出和同一原文交给 Python PasswordHasher.verify。真实依赖测试用 `CI=1 npm run test:integration`，会清除专用测试卷。

@@ -15,4 +15,4 @@
 
 字段 `title` 写可公开的中文名称，缺省用「参数」。组合分支原因一致时取具体错误，原因冲突时返回结构错误。已知失败用 `AppError` 和安全文案，内部异常统一返回 500 和 400008。业务对象不存在使用项目码，400007 只用于框架未命中。
 
-[系统码清单](system-error-codes.json)摘录自 handbook/ERROR-CODES.yaml。无契约阶段用 `npm run error-codes:check` 离线核对 15 条定义的名称、号码和 HTTP 状态。鉴权码与就绪失败码仅预留。系统码 400000–400999、100403、100404 不可分配给业务。
+[系统码清单](system-error-codes.json)摘录自 handbook/ERROR-CODES.yaml。无契约阶段用 `npm run error-codes:check` 离线核对 15 条定义的名称、号码和 HTTP 状态。鉴权和缓存不可用使用对应系统码。项目级定义见[项目错误码](error-codes.md)。系统码 400000–400999、100403、100404 不可分配给业务。
