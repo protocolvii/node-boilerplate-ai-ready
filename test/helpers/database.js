@@ -2,7 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { createPool, transaction } from '../../src/lib/db/index.js';
 
 const pools = new WeakSet();
-const tables = []; // M5 起显式登记 app 下的业务表，不包含字典或迁移记录。
+const tables = [
+  'app.authorizations_logs',
+  'app.authorizations_blacklist',
+  'app.authorizations',
+  'app.users'
+];
 
 async function identity(client) {
   const {
@@ -14,7 +19,7 @@ async function identity(client) {
     throw new Error('测试数据库身份不符');
 }
 
-export async function createTestDatabase(env = process.env) {
+export async function createTestDatabase(env = process.env, max = 1) {
   const { TEST_DB_PORT: port } = env;
   if (
     env.NODE_ENV !== 'test' ||
@@ -48,7 +53,7 @@ export async function createTestDatabase(env = process.env) {
     user: 'backend_test',
     password: 'test_only',
     ssl: false,
-    max: 1
+    max
   });
   try {
     await identity(pool);
