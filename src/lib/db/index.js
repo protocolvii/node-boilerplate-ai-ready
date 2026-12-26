@@ -8,7 +8,7 @@ export function createPool(config, logger) {
 }
 
 export async function checkDatabase(pool) {
-  await pool.query('SELECT 1');
+  await pool.query({ text: 'SELECT 1', query_timeout: 1000 });
 }
 
 export function isUniqueViolation(error) {

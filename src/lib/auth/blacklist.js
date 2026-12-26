@@ -74,3 +74,9 @@ export async function revoke(client, redis, rows) {
     throw new AppError(codes.SERVICE_UNAVAILABLE);
   }
 }
+
+export async function ensureBlacklist(db, redis) {
+  if ((await redis.get(ready)) === '1') return;
+  await restore(db, redis);
+  if ((await redis.get(ready)) !== '1') throw new AppError(codes.SERVICE_UNAVAILABLE);
+}

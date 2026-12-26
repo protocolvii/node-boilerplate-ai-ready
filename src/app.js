@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AccessController } from './lib/logging/access.js';
+import { AppError, codes } from './lib/error/index.js';
 import Fastify from 'fastify';
 import { handleError, installErrors } from './lib/error/handler.js';
 import { installValidation, parseQuery } from './lib/validation/index.js';
@@ -13,6 +14,7 @@ export function buildApp({
   routes = registerRoutes
 }) {
   const app = Fastify({
+    return503OnClosing: false,
     logController: new AccessController(),
     requestIdHeader: false,
     genReqId: () => randomUUID(),
@@ -20,6 +22,10 @@ export function buildApp({
     routerOptions: { querystringParser: parseQuery },
     frameworkErrors: handleError,
     ...(logger ? { loggerInstance: logger } : { logger: false })
+  });
+  app.decorate('draining', false);
+  app.addHook('onRequest', async () => {
+    if (app.draining) throw new AppError(codes.SERVICE_UNAVAILABLE);
   });
   app.decorate('db', db);
   app.decorate('redis', redis);

@@ -1,3 +1,4 @@
+import cluster from 'node:cluster';
 import { createRedis, restore } from './lib/auth/blacklist.js';
 import { createPool } from './lib/db/index.js';
 import { openLogs } from './lib/logging/index.js';
@@ -5,10 +6,9 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 
 function handleSignals(app, timeout, logs) {
-  let closing = false;
   async function shutdown() {
-    if (closing) return;
-    closing = true;
+    if (app.draining) return;
+    app.draining = true;
     const timer = setTimeout(() => {
       process.stderr.write('服务关闭超时\n');
       process.exit(1);
@@ -21,9 +21,11 @@ function handleSignals(app, timeout, logs) {
         await logs.close();
       }
       clearTimeout(timer);
+      // PM2 的 IPC 通道会保持事件循环存活。
+      if (cluster.isWorker) process.exit(0);
     } catch {
       process.stderr.write('服务关闭失败\n');
-      process.exitCode = 1;
+      process.exit(1);
     }
   }
   process.on('SIGTERM', shutdown);
@@ -60,6 +62,7 @@ async function start() {
       });
     await app.listen({ host, port });
   } catch (err) {
+    setTimeout(() => process.exit(1), shutdownTimeout).unref();
     logs.logger.fatal({ category: 'system', err }, '服务启动失败');
     try {
       if (app) await app.close();
@@ -67,8 +70,10 @@ async function start() {
         if (redis?.isOpen) redis.destroy();
         await db?.end();
       }
+    } catch {
+      process.stderr.write('启动清理失败\n');
     } finally {
-      await logs.close();
+      await logs.close().catch(() => process.stderr.write('日志关闭失败\n'));
     }
     throw new Error(
       app ? '监听失败，请检查 APP__HOST 和 APP__PORT' : '请检查数据库、迁移和 Redis 配置',
@@ -83,5 +88,5 @@ try {
   await start();
 } catch (error) {
   process.stderr.write('启动失败：' + error.message + '\n');
-  process.exitCode = 1;
+  process.exit(1);
 }
