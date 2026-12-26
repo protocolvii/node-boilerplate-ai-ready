@@ -1,1 +1,6 @@
 package-lock.json
+contracts/CONTRACT.yaml
+contracts/openapi.yaml
+contracts/modules/
+contracts/examples/
+test/fixtures/origin/*.yaml

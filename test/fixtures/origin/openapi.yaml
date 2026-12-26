@@ -1,0 +1,630 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "员工会话",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/authorizations": {
+      "post": {
+        "operationId": "login",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400login"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403login"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/authorizations/{auth_uuid}": {
+      "parameters": [
+        {
+          "name": "auth_uuid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-fA-F0-9-]{36}$"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "refresh",
+        "security": [
+          {
+            "bearer": [
+              "ROLE_REFRESH_TOKEN"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "logout",
+        "security": [
+          {
+            "bearer": [
+              "ROLE_MEMBER"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "成功"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/user": {
+      "get": {
+        "operationId": "current",
+        "security": [
+          {
+            "bearer": [
+              "ROLE_MEMBER"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/user/password": {
+      "put": {
+        "operationId": "changePassword",
+        "security": [
+          {
+            "bearer": [
+              "ROLE_MEMBER"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "成功"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400changePassword"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Login": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        }
+      },
+      "Change": {
+        "type": "object",
+        "required": [
+          "old_password",
+          "new_password",
+          "confirm_password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "old_password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "new_password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "confirm_password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "id",
+          "access_token",
+          "refresh_token",
+          "expires_in",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "access_token": {
+            "type": "string"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "uuid",
+          "mobile",
+          "last_login_time",
+          "last_login_ip",
+          "user_type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mobile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_login_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_login_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_type": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error400login": {
+        "description": "请求失败 400",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "enum": [
+                    400001,
+                    400002,
+                    400003,
+                    400004,
+                    400005,
+                    400006,
+                    400009,
+                    400010,
+                    100400
+                  ]
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403login": {
+        "description": "请求失败 403",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "const": 100401
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "请求失败 413",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "const": 400011
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error415": {
+        "description": "请求失败 415",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "const": 400012
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error500": {
+        "description": "请求失败 500",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "const": 400008
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "请求失败 503",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "const": 400013
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error400": {
+        "description": "请求失败 400",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "enum": [
+                    400001,
+                    400002,
+                    400003,
+                    400004,
+                    400005,
+                    400006,
+                    400009,
+                    400010
+                  ]
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "请求失败 401",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "const": 100403
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "请求失败 403",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "const": 100404
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error400changePassword": {
+        "description": "请求失败 400",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "errcode",
+                "errmsg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "errcode": {
+                  "type": "integer",
+                  "enum": [
+                    400001,
+                    400002,
+                    400003,
+                    400004,
+                    400005,
+                    400006,
+                    400009,
+                    400010,
+                    100301,
+                    100407
+                  ]
+                },
+                "errmsg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
