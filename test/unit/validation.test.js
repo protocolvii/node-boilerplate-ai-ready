@@ -77,3 +77,13 @@ test('组合优先选择一致的具体原因，歧义回退结构错误', () =>
     assert.equal(mixed('a').error.message, '状态结构不正确');
   }
 });
+
+test('校验成功和失败均不删除额外字段，不补默认值', () => {
+  const data = { extra: 1 };
+  const source = { type: 'object', properties: { page: { type: 'integer', default: 1 } } };
+  assert.equal(compile(source)(data), true);
+  for (const keyword of ['additionalProperties', 'unevaluatedProperties']) {
+    assert.equal(compile({ ...source, [keyword]: false })(data).error.errcode, 400009);
+    assert.deepEqual(data, { extra: 1 });
+  }
+});

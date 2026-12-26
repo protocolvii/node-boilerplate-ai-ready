@@ -25,3 +25,7 @@ npm run dev
 - `npm test` 运行全部快速测试，也可分别运行 `npm run test:unit` 和 `npm run test:http`。
 - `npm run test:coverage` 检查覆盖率门槛和源文件清单。
 - `npm run verify` 串起以上全部检查，供任意持续集成平台调用（仓库不绑定具体平台）：在 Node.js 22.23.2 执行 `npm ci && npm run verify`，另可用 22.13.0 复核最低版本。
+
+## 请求校验与错误
+
+请求按本地 JSON Schema 2020-12 严格校验，失败仅返回 `{errcode, errmsg}`。见[校验约定](docs/validation.md)与[示例域](test/fixtures/sample/schemas.js)。`npm run error-codes:check` 核对本地系统码登记与运行时定义，已包含在 `npm run check` 中。
