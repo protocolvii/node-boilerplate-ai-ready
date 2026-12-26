@@ -1,0 +1,29 @@
+# 迁移工作单
+
+先记录业务依据、批准范围、目标实例、旧数据量、锁影响、新旧代码共存窗口、备份与恢复责任人。按[数据库约定](../database.md)确认开发容器后运行 `npm run db:new -- create_notes`。以下为独立练习，勿直接应用于已有业务库。
+
+```sql
+-- migrate:up
+CREATE TABLE app.notes (
+  id integer GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_notes PRIMARY KEY,
+  uuid uuid NOT NULL DEFAULT gen_random_uuid(),
+  title text NOT NULL CONSTRAINT ck_notes_title CHECK (length(title) BETWEEN 1 AND 200),
+  is_del smallint NOT NULL DEFAULT 0 CONSTRAINT ck_notes_del CHECK (is_del IN (0,1)),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uk_notes_uuid ON app.notes(uuid) WHERE is_del = 0;
+COMMENT ON TABLE app.notes IS '笔记';
+COMMENT ON COLUMN app.notes.title IS '标题，最多 200 个字符';
+COMMENT ON COLUMN app.notes.is_del IS '0 正常，1 已删除';
+
+-- migrate:down
+DROP TABLE app.notes;
+```
+
+删除表会丢数据，示例回退只适合已确认可销毁的空表。改非空列时先允许旧写入，分批回填，核对空值与重复项，旧写入退出后再收紧约束。数据修正写明筛选条件、预计行数、重试效果与恢复来源。
+
+- [ ] 更新[清表清单](../../test/helpers/database.js)和 fixture，测试空标题、重复有效 UUID、软删后复用。
+- [ ] 独立可丢弃的开发环境先应用上版迁移并插入代表性数据，记录主键、条数和关键值。切到新版本执行 `npm run db:migrate`，比对旧行、默认值和约束，验证新旧读写。
+- [ ] 再跑迁移和 `npm run db:status`，确认无待执行项。可逆且获准时在隔离环境对最后一条执行 `npm run db:rollback`、核对旧结构、再迁移。不可逆时记录恢复演练结果。
+- [ ] `npm run db:dump` 后检查 [schema.sql](../../db/schema.sql) 差异，执行 `npm run check:migrations`。专用测试卷可销毁时用 `CI=1 npm run test:integration` 验证空库全量和重复执行。脚本自动回退只覆盖初始迁移。

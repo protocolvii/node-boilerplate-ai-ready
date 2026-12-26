@@ -37,3 +37,5 @@ pino-roll 4 使用 app.N.log，current.log 链接到活动文件。仅按 1 GiB 
 - 未预期异常由统一处理器记录一条 error，应用码用 errcode。err 仅保留类型、固定安全消息、可选机器码、原因类型、retryable，只有 error 保留过滤后的栈帧。不要在调用链重复记录。
 - 每次请求生成 UUID v4，忽略外部请求标识。成功和失败均返回 X-Request-Id，对应日志顶层 request_id。若启用跨域，需在 CORS 暴露该响应头。错误体仍只有 errcode、errmsg。
 - 每请求一次 info 访问日志。http 包含 method、route 模板（未匹配为 [unmatched]）、status_code、duration_ms 和直连 client_ip，不信任代理转发头。连接超时和提前断开分别以 408、499 标记，仅用于日志统计。500 同样记 info，另有异常记录。
+
+回归时按[测试指南](testing.md)核对请求标识、每请求条数和脱敏。文件测试使用独立临时目录。

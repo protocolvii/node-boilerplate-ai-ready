@@ -1,0 +1,25 @@
+# 测试与验收
+
+使用 node:test、node:assert/strict 和内置 mock。预期来自确认过的规则或固定向量，禁止以被测操作生成自己的前置数据或预期值。
+
+| 入口                       | 承担的验证                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `npm run check`            | ESLint、Prettier、指南与结构、项目码、迁移、实际路由与契约                                      |
+| `npm run test:unit`        | 转换、权限集合、事务失败、时钟和过期边界。固定时钟覆盖跨日和闰日                                |
+| `npm run test:http`        | 用 [buildApp](../src/app.js) 与 app.inject 测协议、拒绝路径、响应白名单和日志。用替身隔离数据库 |
+| `npm run test:integration` | 真实 PostgreSQL、Redis，验证锁、并发、幂等、约束、事务和撤销副作用                              |
+| `npm run test:contract`    | 按[接入状态](contract-development.md)对照快照和真实行为。未接入只查内部规则                     |
+| `npm run test:smoke`       | 现有入口与日志测试子集，范围见[脚本](../package.json)                                           |
+| `npm run verify`           | 静态检查、`npm test`（单元和 HTTP）、覆盖率、集成                                               |
+
+`npm run test:coverage` 只统计快速测试，行与函数各至少 80%，分支至少 70%，[清单检查](../scripts/check-coverage.js)防止漏算源文件。失败先定位缺失场景，不降低阈值、删除断言、跳过或自动刷新快照。
+
+## 写一个用例
+
+参照[HTTP 示例](../test/http/auth.test.js)用 t.after 关闭 app，独立注入失败依赖并断言没有业务写入。文件用临时目录并清理。真实进程用端口 0，等待就绪信号，避免固定延时。日志用内存流逐行解析并放入可识别的假秘密检查泄漏。
+
+按[数据库保护规则](database.md)从[测试入口](../scripts/test-db.js)串行运行，禁止并行共享库或回退开发连接。参照[集成示例](../test/integration/auth.test.js)用 [createTestDatabase](../test/helpers/database.js) 创建池，每例前 resetDatabase，再用独立 SQL 或 fixture 准备多个身份和边界状态。断言响应后单独回查持久化、审计和缓存。失败验证原值保留，结束关闭自建连接。
+
+## 何时升级
+
+工作树需要并发时先隔离 Compose 项目和端口。约 20–30 个文件、200–300 例或热启动超过 30–60 秒时评估固定分组库，再考虑每文件独立库。重复迁移占总耗时 20–30% 时评估模板克隆。当前不用默认事务回滚隔离、Testcontainers 或 PGlite。契约验收使用 Ajv 和普通 Node 用例，出现第二种后端语言或跨端对账需求后再评估公共黑盒执行器和跨语言 fixture。

@@ -28,7 +28,7 @@
 
 令牌对象包含 id、access_token、expires_in、refresh_token、created_at、updated_at。登录时两个时间一致，刷新保留创建时间，均为 UTC ISO 8601。当前员工仅返回 id、username、uuid、mobile、last_login_time、last_login_ip、user_type。此处 id 是员工整数主键。
 
-请求格式错误沿用[校验约定](validation.md)。凭证缺失、过期、类型或主体不匹配、已撤销及刷新重放返回 401 / 100403。身份有效但缺少权限返回 403 / 100404。Redis 无法确认撤销状态返回 503 / 400013。账号密码错误、禁用和改密规则见[项目错误码](error-codes.md)。以 contracts/error-codes.yaml 为唯一登记表，采用 YAML 1.2 的 JSON 子集。修改后运行 `npm run error-codes:generate` 并提交本地常量和文档，`npm run error-codes:check` 检查同步。运行时不读登记表。
+请求格式错误沿用[校验约定](validation.md)。凭证缺失、过期、类型或主体不匹配、已撤销及刷新重放返回 401 / 100403。身份有效但缺少权限返回 403 / 100404。Redis 无法确认撤销状态返回 503 / 400013。账号密码错误、禁用和改密规则见[项目错误码](error-codes.md)。以 contracts/error-codes.yaml 为唯一登记表，解析规则见[契约开发](contract-development.md)。修改后运行 `npm run error-codes:generate` 并提交本地常量和文档，`npm run error-codes:check` 检查同步。运行时不读登记表。
 
 ## 权限和会话
 
