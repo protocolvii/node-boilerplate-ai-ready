@@ -1,0 +1,134 @@
+import { parse } from '../../scripts/contract/parse.js';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import {
+  copyFileSync,
+  cpSync,
+  readFileSync,
+  writeFileSync,
+  appendFileSync,
+  unlinkSync,
+  mkdirSync
+} from 'node:fs';
+import { temporary } from '../helpers/logging.js';
+import { inventory } from '../../scripts/contract/routes.js';
+import { inspect } from '../../scripts/contract/openapi.js';
+import { load, sync } from '../../scripts/contract/files.js';
+
+const routes = await inventory();
+const read = file => parse(readFileSync(file, 'utf8'));
+const fixture = 'test/fixtures/origin';
+const project = read('contracts/error-codes.yaml');
+const document = () => read(fixture + '/openapi.yaml');
+function setup(dir) {
+  mkdirSync(dir);
+  copyFileSync('contracts/error-codes.yaml', dir + '/error-codes.yaml');
+}
+
+test('角色缺省、缺件、冻结依据与重复键', async t => {
+  const dir = (await temporary(t)) + '/contracts';
+  setup(dir);
+  assert.equal(load(routes, dir), null);
+  assert.throws(() => parse('{"x":[{"a":1,"a":2}]}'), /重复键/);
+  cpSync(fixture, dir, { recursive: true });
+  assert.equal(load(routes, dir).metadata.status, 'draft');
+  const file = dir + '/CONTRACT.yaml';
+  const role = read(file);
+  writeFileSync(file, JSON.stringify({ ...role, status: 'frozen' }));
+  assert.throws(() => load(routes, dir));
+  writeFileSync(
+    file,
+    JSON.stringify({ ...role, status: 'frozen', scope: [...routes.keys()], tag: 'v1' })
+  );
+  assert.equal(load(routes, dir).metadata.status, 'frozen');
+  unlinkSync(dir + '/openapi.yaml');
+  assert.throws(() => load(routes, dir), /缺少 openapi/);
+});
+
+test('锁定 Git 快照，拒绝项目码冲突、内容及来源漂移', async t => {
+  const root = await temporary(t);
+  const dir = root + '/consumer';
+  setup(dir);
+  const origin = root + '/contracts';
+  setup(origin);
+  cpSync(fixture, origin, { recursive: true });
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', 'contracts');
+  git(
+    '-c',
+    'user.name=fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    '契约草稿'
+  );
+  const commit = git('rev-parse', 'HEAD');
+  writeFileSync(dir + '/error-codes.yaml', '{}');
+  assert.throws(() => sync(root, commit, routes, dir), /项目码冲突/);
+  copyFileSync('contracts/error-codes.yaml', dir + '/error-codes.yaml');
+  sync(root, commit, routes, dir);
+  assert.equal(load(routes, dir).metadata.commit, commit);
+  for (const name of ['CONTRACT.yaml', 'examples/auth.md', 'openapi.yaml']) {
+    const file = dir + '/' + name;
+    const text = readFileSync(file, 'utf8');
+    if (name === 'CONTRACT.yaml')
+      writeFileSync(file, JSON.stringify({ ...read(file), source: 'other' }));
+    else appendFileSync(file, ' ');
+    assert.throws(() => load(routes, dir), /漂移/);
+    writeFileSync(file, text);
+  }
+});
+
+test('双向覆盖、权限、参数、状态和错误码漂移均被拒绝', () => {
+  for (const mutate of [
+    d => delete d.paths['/user'],
+    d => (d.paths['/extra'] = { get: { operationId: 'extra' } }),
+    d => (d.paths['/user'].post = d.paths['/user'].get),
+    d => (d.paths['/user'].get.operationId = 'login'),
+    d => (d.paths['/user'].get.security = []),
+    d => (d.paths['/authorizations/{auth_uuid}'].parameters[0].required = false),
+    d => (d.paths['/user'].get.responses[201] = d.paths['/user'].get.responses[200]),
+    d => (d.paths['/user/password'].put.responses[204].content = {}),
+    d =>
+      (d.components.responses.Error401.content['application/json'].schema.properties.errcode.const =
+        100401),
+    d =>
+      d.components.responses.Error400login.content[
+        'application/json'
+      ].schema.properties.errcode.enum.push(999999),
+    d => (d.components.schemas.Login.properties.username = { $ref: '#/components/schemas/Missing' })
+  ]) {
+    const doc = document();
+    mutate(doc);
+    assert.throws(() => inspect(doc, routes, project), String(mutate));
+  }
+});
+
+test('组合及自引用按 2020-12 校验，错误给出字段路径，不转换输入', () => {
+  const doc = document();
+  const ref = { $ref: '#/components/schemas/Node' };
+  doc.components.schemas.Node = {
+    type: 'object',
+    properties: {
+      next: { anyOf: [ref, { type: 'null' }] },
+      value: { type: 'integer', default: 1 }
+    },
+    required: ['value']
+  };
+  doc.paths['/authorizations'].post.requestBody.content['application/json'].schema = {
+    oneOf: [ref, { $ref: '#/components/schemas/Login' }]
+  };
+  const ops = inspect(doc, routes, project);
+  const check = ops.get('login').request;
+  check({ value: 1, next: { value: 2, next: null } });
+  const invalid = { value: 1, next: { value: '2' } };
+  assert.throws(() => check(invalid), /next\/value/);
+  assert.equal(invalid.next.value, '2');
+  assert.throws(() => check({}));
+  assert.throws(() => ops.get('current').responses.get(200)({ id: 1 }), /username/);
+});

@@ -11,29 +11,14 @@ import {
   lstatSync
 } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { parsers } from 'prettier/plugins/babel';
+import { parse } from './parse.js';
 import { inspect } from './openapi.js';
 
-export function parse(text) {
-  const result = JSON.parse(text);
-  function unique(node) {
-    if (node.type === 'ArrayExpression') node.elements.forEach(unique);
-    if (node.type !== 'ObjectExpression') return;
-    const keys = new Set();
-    for (const { key, value } of node.properties) {
-      assert.ok(!keys.has(key.value), '重复键 ' + key.value);
-      keys.add(key.value);
-      unique(value);
-    }
-  }
-  unique(parsers.json.parse(text).node);
-  return result;
-}
 const role = 'CONTRACT.yaml';
 const managed = /^(?:openapi\.yaml|error-codes\.yaml|(?:modules|examples)\/[\w-]+\.md)$/;
 const digest = files =>
   createHash('sha256')
-    .update(JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))))
+    .update(JSON.stringify(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))))
     .digest('hex');
 function read(dir) {
   assert.ok(!lstatSync(dir).isSymbolicLink());
@@ -52,13 +37,21 @@ function read(dir) {
   }
   return files;
 }
-function validate(files, routes) {
+function declaration(files) {
   const metadata = parse(files[role]);
   const { mode, status, source, version, commit, pulled_at, sha256, tag } = metadata;
   assert.ok(['origin', 'upstream'].includes(mode));
   assert.ok(['draft', 'frozen'].includes(status));
   for (const value of [source, version]) assert.ok(typeof value === 'string' && value.trim());
-  if (status === 'frozen') assert.ok(tag && metadata.scope?.length);
+  if (status === 'frozen') {
+    assert.match(tag, /^[\w][\w.-]*$/);
+    assert.ok(Array.isArray(metadata.scope) && metadata.scope.length);
+  }
+  if (mode === 'origin')
+    assert.ok(
+      !('sha256' in metadata || 'commit' in metadata || 'pulled_at' in metadata),
+      'origin 不应含快照锁'
+    );
   if (mode === 'upstream') {
     assert.match(commit, /^[a-f0-9]{40}$/);
     assert.ok(Number.isFinite(Date.parse(pulled_at)));
@@ -68,11 +61,17 @@ function validate(files, routes) {
       '只读快照漂移'
     );
   }
+  return metadata;
+}
+function validate(files, routes) {
+  const metadata = declaration(files);
   for (const file of ['openapi.yaml', 'error-codes.yaml', 'modules/auth.md', 'examples/auth.md'])
     assert.ok(files[file]?.trim(), '缺少 ' + file);
   const doc = parse(files['openapi.yaml']);
-  assert.equal(doc.info.version, version);
+  assert.equal(doc.info.version, metadata.version);
   const operations = inspect(doc, routes, parse(files['error-codes.yaml']));
+  if (metadata.status === 'frozen')
+    for (const id of metadata.scope) assert.ok(operations.has(id), '冻结范围含未知操作 ' + id);
   return { metadata, operations, doc };
 }
 export function load(routes, dir = 'contracts') {
@@ -101,9 +100,14 @@ export function sync(repo, revision, routes, dir = 'contracts') {
   }
   const old = read(dir);
   if (old[role]) {
-    const previous = validate(old, routes).metadata;
+    const previous = declaration(old);
     assert.equal(previous.mode, 'upstream', '禁止覆盖 origin');
     assert.equal(metadata.source, previous.source, '来源变化');
+    if (previous.commit === revision) {
+      for (const name of Object.keys(files))
+        if (name !== role) assert.equal(files[name], old[name], name + ' 与来源不符');
+      return;
+    }
   } else assert.deepEqual(Object.keys(old), ['error-codes.yaml']);
   assert.deepEqual(
     parse(files['error-codes.yaml']),

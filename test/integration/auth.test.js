@@ -1,4 +1,5 @@
 import { contractClient } from '../helpers/contract.js';
+import { isDeepStrictEqual } from 'node:util';
 import assert from 'node:assert/strict';
 import test, { beforeEach, after } from 'node:test';
 import { execFileSync, spawnSync, fork } from 'node:child_process';
@@ -93,6 +94,7 @@ test('管理员只初始化一次，登录审计、禁用和软删唯一性', as
     ['admin', 'bad']
   ])
     assert.equal((await api.login(name, pass)).json().errcode, 100400);
+  assert.equal((await db.query('SELECT FROM app.authorizations')).rowCount, 0);
   const pair = await login();
   assert.deepEqual(decodeJwt(pair.access_token).scopes, ['ROLE_MEMBER', 'ROLE_ADMIN']);
   const user = (await api.current(pair)).json();
@@ -261,4 +263,21 @@ test('初始化脚本从标准输入建号，真实入口连接依赖、登录�
   assert.equal(exp - iat, 86);
   child.kill('SIGTERM');
   assert.deepEqual(await exit, [0, null]);
+});
+
+test('A5 确认密码不一致时保留密码、会话和撤销状态', async () => {
+  const pair = await login();
+  const state = async () =>
+    (
+      await db.query(`SELECT u.password_hash, a.uuid, a.is_del, a.access_jti, a.refresh_jti
+      FROM app.users u JOIN app.authorizations a ON a.user_id=u.id`)
+    ).rows;
+  const before = await state();
+  assert.equal(before.length, 1);
+  const result = await api.change(pair, password, 'new', 'different');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.json().errcode, 100301);
+  assert.ok(isDeepStrictEqual(await state(), before));
+  assert.equal((await db.query('SELECT FROM app.authorizations_blacklist')).rowCount, 0);
+  assert.equal((await api.current(pair)).statusCode, 200);
 });
