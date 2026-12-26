@@ -17,6 +17,25 @@ services:
       retries: 45
   redis:
     image: redis:8.12.2
+    secrets: [redis_password]
+    command:
+      - sh
+      - -ec
+      - |
+        password=$$(cat /run/secrets/redis_password)
+        printf '%s\n' "$$password" | grep -Eq '^[a-f0-9]{64}$$'
+        exec docker-entrypoint.sh redis-server - --save '' --appendonly no --maxmemory-policy noeviction <<EOF
+        requirepass $$password
+        EOF
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH=$$(cat /run/secrets/redis_password) redis-cli ping | grep -qx PONG'
+        ]
+      interval: 1s
+      timeout: 3s
+      retries: 45
     profiles: [auth]
     ports:
       - '127.0.0.1:${REDIS__PORT}:6379'
@@ -25,3 +44,5 @@ volumes:
 secrets:
   password:
     file: ${DB__PASSWORD_FILE:?}
+  redis_password:
+    file: ${REDIS__PASSWORD_FILE:?}

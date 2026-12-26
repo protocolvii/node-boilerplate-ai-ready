@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { loadConfig } from '../../src/config.js';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
 
 const env = { APP__HOST: 'localhost', APP__PORT: '65535' };
 
@@ -97,4 +100,42 @@ test('数据库配置成组校验，读取文件凭证', () => {
   })) {
     assert.throws(() => loadConfig({ ...input, [key]: value }), new RegExp(key));
   }
+});
+
+test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
+  const dir = mkdtempSync(tmpdir() + '/auth-');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = {
+    ...env,
+    AUTH__JWT_KEY_FILE: dir + '/jwt',
+    AUTH__SUB_KEY_FILE: dir + '/sub',
+    REDIS__HOST: 'localhost',
+    REDIS__PASSWORD_FILE: dir + '/redis',
+    REDIS__PORT: '6379'
+  };
+  assert.throws(() => loadConfig(input), /AUTH__JWT_KEY_FILE/);
+  for (const file of [
+    input.AUTH__JWT_KEY_FILE,
+    input.AUTH__SUB_KEY_FILE,
+    input.REDIS__PASSWORD_FILE
+  ])
+    writeFileSync(file, randomBytes(32).toString('hex'));
+  const { auth } = loadConfig(input);
+  assert.equal(auth.access, 7200);
+  assert.equal(auth.refresh, 604800);
+  assert.equal(auth.redis.port, 6379);
+  assert.equal(
+    loadConfig({ ...input, AUTH__ACCESS_TTL: '33', AUTH__REFRESH_TTL: '60' }).auth.access,
+    33
+  );
+  for (const [key, value] of Object.entries({
+    AUTH__JWT_KEY_FILE: 'package.json',
+    AUTH__SUB_KEY_FILE: input.AUTH__JWT_KEY_FILE,
+    AUTH__ACCESS_TTL: '0',
+    AUTH__REFRESH_TTL: '-2',
+    REDIS__PORT: '65536',
+    REDIS__HOST: '',
+    REDIS__PASSWORD_FILE: 'missing'
+  }))
+    assert.throws(() => loadConfig({ ...input, [key]: value }), new RegExp(key));
 });

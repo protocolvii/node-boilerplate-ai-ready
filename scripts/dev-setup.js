@@ -27,10 +27,16 @@ try {
       source = source.replace(line, () => key + '=' + setting);
     } else source += (source && !source.endsWith('\n') ? '\n' : '') + key + '=' + setting + '\n';
   }
-  if (parseEnv(source).DB__PASSWORD_FILE === defaults.DB__PASSWORD_FILE) {
+  for (const key of [
+    'DB__PASSWORD_FILE',
+    'REDIS__PASSWORD_FILE',
+    'AUTH__JWT_KEY_FILE',
+    'AUTH__SUB_KEY_FILE'
+  ]) {
+    if (parseEnv(source)[key] !== defaults[key]) continue;
     mkdirSync('.secrets', { recursive: true, mode: 0o700 });
-    if (!existsSync(defaults.DB__PASSWORD_FILE))
-      writeFileSync(defaults.DB__PASSWORD_FILE, randomBytes(32).toString('hex'), {
+    if (!existsSync(defaults[key]))
+      writeFileSync(defaults[key], randomBytes(32).toString('hex'), {
         flag: 'wx',
         mode: 0o600
       });

@@ -69,12 +69,12 @@ async function prepare(dir) {
 
 async function main() {
   for (const key of Object.keys(process.env)) {
-    if (/^(DB__|PG|COMPOSE_|DATABASE_URL$)/.test(key)) delete process.env[key];
+    if (/^(DB__|REDIS__|AUTH__|PG|COMPOSE_|DATABASE_URL$)/.test(key)) delete process.env[key];
   }
   if (
     Object.keys(process.env).some(
       key =>
-        /^TEST_DB_|^TEST_DATABASE_URL$/.test(key) &&
+        /^TEST_REDIS|^TEST_DB_|^TEST_DATABASE_URL$/.test(key) &&
         !['TEST_DB_HOST', 'TEST_DB_NAME', 'TEST_DB_USER'].includes(key)
     ) ||
     (process.env.NODE_ENV !== undefined && process.env.NODE_ENV !== 'test')
@@ -98,6 +98,9 @@ async function main() {
   if (!match) throw new Error('测试端口映射非法');
   process.env.NODE_ENV = 'test';
   process.env.TEST_DB_PORT = match[1];
+  const redis = /^127\.0\.0\.1:(\d+)$/.exec(compose('port', 'redis', '6379'));
+  if (!redis) throw new Error('测试 Redis 端口映射非法');
+  process.env.TEST_REDIS_PORT = redis[1];
   const dir = mkdtempSync(join(tmpdir(), 'backend-test-'));
   try {
     await prepare(dir);

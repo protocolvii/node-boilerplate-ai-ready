@@ -22,8 +22,10 @@
     "error-codes:check": "node scripts/check-error-codes.js",
     "clean:logs": "node scripts/clean-logs.js",
     "test:smoke": "node --test test/http/server.test.js test/http/logging.test.js test/unit/logging.test.js",
+    "admin:init": "node --env-file-if-exists=.env.local scripts/admin.js",
+    "error-codes:generate": "node scripts/check-error-codes.js --write",
     "dev:setup": "node scripts/dev-setup.js",
-    "deps:up": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml up -d --wait",
+    "deps:up": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml --profile auth up -d --wait",
     "deps:down": "docker compose -p node-ai-backend-dev --env-file .env.local -f compose.yaml --profile auth down",
     "db:new": "node --env-file=.env.local scripts/db.js new",
     "db:migrate": "node --env-file=.env.local scripts/db.js migrate",
@@ -35,13 +37,16 @@
     "test:db:reset": "node scripts/test-db.js reset"
   },
   "dependencies": {
+    "@node-rs/argon2": "2.2.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "fastify": "5.12.10",
+    "jose": "6.3.1",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-roll": "4.0.0",
-    "qs": "6.17.2"
+    "qs": "6.17.2",
+    "redis": "6.4.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

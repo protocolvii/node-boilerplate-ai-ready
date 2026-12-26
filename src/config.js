@@ -75,12 +75,45 @@ export function loadConfig(env = process.env) {
   });
   return Object.freeze({
     log,
+    auth: Object.keys(env).some(key => /^(AUTH|REDIS)__/.test(key)) ? authConfig(env) : undefined,
     db: Object.keys(env).some(key => key.startsWith('DB__')) ? databaseConfig(env) : undefined,
     app: Object.freeze({
       host,
       port: env.NODE_ENV === 'test' && env.APP__PORT === '0' ? 0 : integer(env, 'APP__PORT', 65535),
       bodyLimit: integer(env, 'APP__BODY_LIMIT', Number.MAX_SAFE_INTEGER, 1048576),
       shutdownTimeout: integer(env, 'APP__SHUTDOWN_TIMEOUT', 2147483647, 10000)
+    })
+  });
+}
+
+function secret(env, key) {
+  const file = required(env, key);
+  let raw;
+  try {
+    raw = readFileSync(file, 'utf8').trim();
+  } catch {
+    throw new Error(key + ' 无法读取');
+  }
+  if (!/^[a-f0-9]{64}$/i.test(raw)) throw new Error(key + ' 需要 32 字节十六进制密钥');
+  return Buffer.from(raw, 'hex');
+}
+
+export function authConfig(env) {
+  const jwt = secret(env, 'AUTH__JWT_KEY_FILE');
+  const sub = secret(env, 'AUTH__SUB_KEY_FILE');
+  if (jwt.equals(sub)) throw new Error('AUTH__SUB_KEY_FILE 必须使用独立密钥');
+  const redisKey = secret(env, 'REDIS__PASSWORD_FILE');
+  if (redisKey.equals(jwt) || redisKey.equals(sub))
+    throw new Error('REDIS__PASSWORD_FILE 必须使用独立凭证');
+  return Object.freeze({
+    jwt,
+    sub,
+    access: integer(env, 'AUTH__ACCESS_TTL', 2147483647, 7200),
+    refresh: integer(env, 'AUTH__REFRESH_TTL', 2147483647, 604800),
+    redis: Object.freeze({
+      host: hostname(env, 'REDIS__HOST'),
+      port: integer(env, 'REDIS__PORT', 65535),
+      password: redisKey.toString('hex')
     })
   });
 }

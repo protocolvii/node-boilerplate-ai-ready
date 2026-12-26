@@ -1,0 +1,7 @@
+// 由 contracts/error-codes.yaml 生成，禁止手改。
+export const project = {
+  INVALID_LOGIN: { errcode: 100400, http: 400, message: '账号或密码不正确' },
+  DISABLED: { errcode: 100401, http: 403, message: '账号已禁用' },
+  OLD_PASSWORD: { errcode: 100407, http: 400, message: '原密码错误' },
+  PASSWORD_MISMATCH: { errcode: 100301, http: 400, message: '新密码和确认密码不一致' }
+};
