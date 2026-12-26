@@ -23,3 +23,7 @@
 ## 何时升级
 
 工作树需要并发时先隔离 Compose 项目和端口。约 20–30 个文件、200–300 例或热启动超过 30–60 秒时评估固定分组库，再考虑每文件独立库。重复迁移占总耗时 20–30% 时评估模板克隆。当前不用默认事务回滚隔离、Testcontainers 或 PGlite。契约验收使用 Ajv 和普通 Node 用例，出现第二种后端语言或跨端对账需求后再评估公共黑盒执行器和跨语言 fixture。
+
+## 部署冒烟
+
+`npm run test:smoke` 用真实 Node 子进程检查启动、缺配置、脱敏、探针、请求标识、JSON Lines、信号和超时退出。`npm run test:smoke:image` 经同一测试库入口，使用独立的 node-ai-backend-image-test 项目和临时标签，运行[镜像测试](../test/image/smoke.js)。每次重建该项目的卷，动态映射端口，验证双 worker 刷新竞争、依赖中断恢复、在途登录完成、正常与超时退出和日志隔离。需本地 Docker 可挂载系统临时目录。发布顺序见[部署手册](deployment.md)。

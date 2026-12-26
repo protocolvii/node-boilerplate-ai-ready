@@ -15,3 +15,5 @@
 只需存活接口时省略全部依赖组。完整开发用 `npm run deps:up` 启动[开发编排](../compose.yaml)的 PostgreSQL 和 auth profile Redis，端口绑定回环。冲突按[数据库说明](database.md)重选。测试用[独立编排](../compose.test.yaml)，无需复制开发秘密。
 
 新键同步清单、解析和[配置测试](../test/unit/config.test.js)，覆盖缺失、空白、非法范围、默认值和有效值。若需生成文件或映射端口，核对[初始化脚本](../scripts/dev-setup.js)与编排。
+
+镜像入口额外读取 WEB_CONCURRENCY，默认按可用 CPU，显式值为 1–999 的十进制正整数，不带前导零。镜像限制 APP__SHUTDOWN_TIMEOUT 最大为 12000 毫秒。见[部署手册](deployment.md)。

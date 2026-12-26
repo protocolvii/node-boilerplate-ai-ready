@@ -51,3 +51,7 @@ npm run dev
 先看[开发约定](AGENTS.md)和[配置清单](docs/configuration.md)。按[开发指南](docs/development.md)从[当前用户示例](docs/templates/module.md)追踪一个完整请求，再按[分层与命名](docs/architecture.md)、[接口协议](docs/api-conventions.md)扩展目标域。验证范围见[测试指南](docs/testing.md)。
 
 用 `npm run check:docs` 检查文档引用、命令、模块结构和[四个项目 Skill](docs/skills.md)。交接时查看[实现记录](docs/impl/)、[未决事项](docs/decisions/OPEN.md)和[开发记录](docs/devlog/)。
+
+## 部署验收
+
+CI 在 verify 后运行 `npm run test:smoke` 和 `npm run test:smoke:image`。后者独立构建临时镜像，在专用 Compose 项目中运行真实双 worker 集群并清理。发布用 `npm run docker:build` 生成提交标签。按[部署手册](docs/deployment.md)先迁移再启动，使用 /health/live 检查存活，使用 /health/ready 决定是否切流。
