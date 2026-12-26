@@ -27,4 +27,6 @@
 
 日志与请求生命周期先读 [日志约定](docs/logging.md) 和 `src/lib/logging/`。只传固定消息和选定字段，异常由统一入口记录一次。文件测试使用临时目录。
 
+契约文件统一用 scripts/contract/parse.js 解析 YAML 1.2 Core Schema，限单文档、唯一字符串键和 JSON 兼容数据。遵守契约开发文档中的禁用特性和资源上限，禁止将 YAML 依赖引入运行时。
+
 接收或维护契约先读 [契约开发](docs/contract-development.md) 和 contracts/README.md。整仓只声明一个角色。先运行 npm run contract:inspect，核对来源、版本、冻结范围和操作差异。禁止手改 upstream 或自动冻结。业务路由按域声明 operationId 和 scope，新增验收用例独立准备数据并断言副作用。运行 npm run test:contract 和 npm run verify，未接入或草稿不得报告正式验收通过。

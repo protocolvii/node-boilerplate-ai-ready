@@ -26,9 +26,19 @@ npm run verify
 
 同步校验源声明的 tag（如有）指向所选 commit，记录来源、版本、完整 commit、pulled_at 和 SHA-256。离线检查覆盖文件内容与声明元数据，Git 基线额外防止撤销只读角色、更换来源或同一提交换锁。摘要不证明来源身份。合入前从可信源复核提交与 tag，审查锁文件变化。默认与 HEAD 对比，CI 设置 CONTRACT_BASE 为合入前提交。远程不可用时明确记录未核验。
 
+## 契约 YAML
+
+开发工具用 `yaml@2.9.1` 按 YAML 1.2 Core Schema 读取 CONTRACT.yaml、openapi.yaml 和 error-codes.yaml。每个文件只允许一个文档，支持注释、块状映射和列表、行内集合、单双引号、普通字符串及原有 JSON 写法。生产运行时不解析契约。
+
+只接受 JSON 兼容数据。映射键必须是唯一字符串，响应状态码写成 `'200'`。普通值按核心类型解析，例如 `status: draft` 是字符串，`required: true` 是布尔值。需要保留为字符串的数字、布尔值或空值请加引号，例如 `version: '1.0'`。
+
+- 每个文件最多 1 MiB（UTF-8，1,048,576 字节），最多 64 层（根为第 1 层）、50,000 个节点（含集合、键和值）。
+- 禁止锚点、别名、`<<` 合并键、自定义标签、非核心类型和非有限数字。任何层级都禁止 `__proto__`、`constructor` 和 `prototype` 键。
+- 解析警告也会中止检查。同步保留 OpenAPI 原文，修改注释或排版也会影响快照摘要。
+
 ## 状态和体检
 
-沿用 YAML 1.2 的 JSON 子集，双引号键，拒绝重复键。参考 [角色示例](../test/fixtures/origin/CONTRACT.yaml)。draft 仅预检。业务决定明确、跨端无已知冲突、验收可复现、影响范围和授权明确后，由源维护者确认 frozen、tag 和 scope（冻结的 operationId 数组）。工具不会自动冻结。变更时先用 `npm run contract:inspect` 对比上次提交，核对新增、删除、改名、共享组件和受影响的冻结操作，按域局部修改。
+参考 [角色示例](../test/fixtures/origin/CONTRACT.yaml)。draft 仅预检。业务决定明确、跨端无已知冲突、验收可复现、影响范围和授权明确后，由源维护者确认 frozen、tag 和 scope（冻结的 operationId 数组）。工具不会自动冻结。变更时先用 `npm run contract:inspect` 对比上次提交，核对新增、删除、改名、共享组件和受影响的冻结操作，按域局部修改。
 
 路由必须按业务域拆成 src/routes/health.js、authorizations.js、user.js 等，index.js 只做显式注册。业务路由 config 声明唯一 operationId 和 scope，公开操作用 null。鉴权仍由 controller 首行显式执行。检查启用鉴权的 Fastify 实际路由，排除存活检查和自动 HEAD。OpenAPI 3.1 的 security 使用空数组或 bearer 角色数组。
 

@@ -42,4 +42,6 @@ npm run dev
 
 ## 可选契约
 
+开发工具支持 YAML 1.2 Core Schema 的单文档契约，限字符串键和 JSON 兼容数据，兼容原有 JSON 写法。生产运行时无需 YAML 依赖。
+
 默认无外部契约。`npm run contract:inspect` 查看角色和操作差异，`npm run contract:check` 做静态对照，`npm run test:contract` 在接入后运行真实业务验收。未接入时只检查内部规范。`npm run verify` 在两种情况下都运行 HTTP 和真实集成测试。见[契约开发](docs/contract-development.md)。
