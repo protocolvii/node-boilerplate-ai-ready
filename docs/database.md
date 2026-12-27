@@ -60,13 +60,13 @@ export const externalBaseline = ['db/external/accounts.sql'];
 
 ## 测试实例
 
-只通过 `npm run test:integration` 或 `npm run test:db:reset` 进入。独立测试项目名为 node-ai-backend-test-<仓库目录名>，只加载 compose.test.yaml；同机多个副本各有独立容器、卷和锁，互不串用。固定公开测试凭证仅限此容器。脚本移除外部 DATABASE_URL、PG 和开发 DB__ 变量，按实际回环映射组装连接。禁止外部指定测试端口或 URL。迁移前核验实际数据库、登录用户和当前角色。测试迁移强制 --no-dump-schema，结构对照使用临时目录。独立空库验证初始迁移的应用、回退、重新应用，再重复迁移并核对状态。
+只通过 `npm run test:integration` 或 `npm run test:db:reset` 进入。独立测试项目名为 node-ai-backend-test-<仓库目录名>-<路径摘要>，路径摘要取规范化绝对路径 SHA-256 的前 8 位十六进制。开发 Compose 仍沿用目录名。测试只加载 compose.test.yaml；同机多个副本各有独立容器、卷和锁，互不串用。固定公开测试凭证仅限此容器。脚本移除外部 DATABASE_URL、PG 和开发 DB__ 变量，按实际回环映射组装连接。禁止外部指定测试端口或 URL。迁移前核验实际数据库、登录用户和当前角色。测试迁移强制 --no-dump-schema，结构对照使用临时目录。独立空库验证初始迁移的应用、回退、重新应用，再重复迁移并核对状态。
 
 文件按 --test-concurrency=1 运行，文件内也保持串行。每例 beforeEach 调用 resetDatabase，同一事务内重新验明身份并用一条 `TRUNCATE ONLY …, ONLY … RESTART IDENTITY` 清表。共享模式只清 owned 和 external 指定的测试副本，引用方在前。逐表 ONLY 排除未声明的继承子表，分区不受支持。禁止 CASCADE，未列入的表引用目标时整笔失败。保留各服务迁移记录、基线标记和未声明表。独立模式固定清单含 users、authorizations、authorizations_blacklist 和 authorizations_logs。后两张为只追加审计表，使用 bigint 主键与创建时间。测试 Redis 使用独立容器和动态回环端口，关闭持久化。动态端口在容器重启后会变，测试连 Redis 一律用 test/helpers/database.js 的 testRedisPort() 现查，不读缓存的环境变量。独立模式新增业务表必须同步更新固定清单。
 
-共享测试使用 node-ai-backend-shared-test-<仓库目录名>，每次重建并销毁专用测试卷，包括重置命令。必须能从空库准备全部外部依赖。预检后用容器 pg_dump 比对迁移前后外部结构与数据，再校验自有表名单和已提交快照。清表发生在比对之后。
+共享测试使用 node-ai-backend-shared-test-<仓库目录名>-<路径摘要>，每次重建并销毁专用测试卷，包括重置命令。必须能从空库准备全部外部依赖。预检后用容器 pg_dump 比对迁移前后外部结构与数据，再校验自有表名单和已提交快照。清表发生在比对之后。
 
-本地退出删除容器和网络，保留独立测试卷。设置 CI=1 会在前后销毁测试卷。每个用户按项目名建 ~/.node-ai-backend-test-<仓库目录名>.lock 目录跨工作树互斥，不同仓库副本可并行。同一 Docker 引擎不要跨用户并行运行。强制终止后，确认无在途任务才可用 rmdir 移除遗留空锁目录。
+本地退出删除容器和网络，保留独立测试卷。设置 CI=1 会在前后销毁测试卷。每个用户按项目名建 ~/.node-ai-backend-test-<仓库目录名>-<路径摘要>.lock 目录跨工作树互斥，不同仓库副本可并行。同一 Docker 引擎不要跨用户并行运行。强制终止后，确认无在途任务才可用 rmdir 移除遗留空锁目录。
 
 同一仓库内需要并行工作树时，复制到不同目录即可（项目名随目录名变化）。达到约 20–30 个文件、200–300 个用例或热启动超过 30–60 秒时先评估分组库。迁移耗时超过总时长的 20–30% 时再评估模板克隆。
 

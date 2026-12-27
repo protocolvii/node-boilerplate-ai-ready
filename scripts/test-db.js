@@ -1,3 +1,4 @@
+import { testProject } from './test-project.js';
 import { prepareLocal } from './local-baseline.js';
 import { checkDependencies } from './check-db-dependencies.js';
 import { ownership } from './ownership.js';
@@ -14,7 +15,7 @@ import {
   rmdirSync
 } from 'node:fs';
 import { homedir, tmpdir, devNull } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { createTestDatabase, resetDatabase } from '../test/helpers/database.js';
 import { dbmate, dumpSchema, normalizeDump } from './dbmate.js';
 
@@ -25,13 +26,7 @@ const base = image
     ? 'node-ai-backend-shared-test'
     : 'node-ai-backend-test';
 const ephemeral = Boolean(process.env.CI) || image || ownership.shared;
-// 项目名带仓库目录名：同机多个副本各有独立容器、卷和锁，互不串用。
-const project =
-  base +
-  '-' +
-  basename(process.cwd())
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '-');
+const project = testProject(base);
 process.env.TEST_COMPOSE_PROJECT = project;
 const lock = join(homedir(), '.' + project + '.lock');
 

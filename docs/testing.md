@@ -30,4 +30,6 @@
 
 ## 部署冒烟
 
-`npm run test:smoke` 用真实 Node 子进程检查启动、缺配置、脱敏、探针、请求标识、JSON Lines、信号和超时退出。`npm run test:smoke:image` 经同一测试库入口，使用独立的 node-ai-backend-image-test-<仓库目录名> 项目和临时标签，运行[镜像测试](../test/image/smoke.js)。每次重建该项目的卷，动态映射端口，验证双 worker 刷新竞争、依赖中断恢复、在途登录完成、正常与超时退出和日志隔离。需本地 Docker 可挂载系统临时目录。发布顺序见[部署手册](deployment.md)。
+测试项目和锁均使用仓库目录名及规范化绝对路径的 8 位十六进制摘要，详见[测试库](database.md)。
+
+`npm run test:smoke` 用真实 Node 子进程检查启动、缺配置、脱敏、探针、请求标识、JSON Lines、信号和超时退出。`npm run test:smoke:image` 经同一测试库入口，使用独立的 node-ai-backend-image-test-<仓库目录名>-<路径摘要> 项目和临时标签，运行[镜像测试](../test/image/smoke.js)。每次重建该项目的卷，动态映射端口，验证双 worker 刷新竞争、依赖中断恢复、在途登录完成、正常与超时退出和日志隔离。需本地 Docker 可挂载系统临时目录。发布顺序见[部署手册](deployment.md)。
