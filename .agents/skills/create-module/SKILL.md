@@ -7,7 +7,7 @@ description: 新增业务域、增加接口组或扩展现有域时使用。不�
 
 ## 输入检查
 
-初始化时核对 README、决策记录和角色声明，最迟在首个正式业务接口前确认。独立后端默认 origin，前端权威源用 upstream，原型或内部服务可无契约。获准新建 origin 时用 `npm run contract:init`，填写实际来源。
+初始化时核对 README、决策记录和角色声明，最迟在首个正式业务接口前确认。契约默认从前端开始（前端 origin、后端 upstream），纯后端独立项目用 origin，原型或内部服务可无契约。获准新建 origin 时用 `npm run contract:init`，填写实际来源。
 
 按[开发指南](../../../docs/development.md)核对需求、授权和契约角色。先读最近的[目标域示例](../../../docs/templates/module.md)，判断能否复用已有域。列出操作、路径、身份、归属、成功结果、失败码和数据变化。
 
