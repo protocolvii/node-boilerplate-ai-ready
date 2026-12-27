@@ -1,3 +1,4 @@
+import { loadConfig } from '../../src/config.js';
 import { authenticate } from '../../src/lib/auth/index.js';
 import { issue } from '../../src/lib/auth/tokens.js';
 import { contractClient } from '../helpers/contract.js';
@@ -13,7 +14,7 @@ import { env } from '../helpers/app.js';
 
 import { decodeJwt } from 'jose';
 import { buildApp } from '../../src/app.js';
-import { createRedis, restore } from '../../src/lib/auth/blacklist.js';
+import { checkBlacklist, createRedis, restore } from '../../src/lib/auth/blacklist.js';
 import { initializeAdmin } from '../../src/api/user/accounts.js';
 import { authDatabase, resetDatabase, testRedisPort } from '../helpers/database.js';
 import { config, requests } from '../helpers/auth.js';
@@ -498,4 +499,72 @@ test('改密仅审计有效访问令牌，同时关闭仍可刷新的会话', as
       await redis.get(redis.blacklistKeys.revoked(decodeJwt(pair.access_token).jti)),
       null
     );
+});
+
+test('ACL 原文密码连接非零库，恢复撤销键并隔离前缀', async t => {
+  const currentPort = testRedisPort();
+  const dir = await temporary(t);
+  const username = 'acl_' + randomBytes(6).toString('hex');
+  const secret = ' Raw:P@ss 字 ' + randomBytes(12).toString('hex');
+  for (const file of ['jwt', 'sub'])
+    writeFileSync(dir + '/' + file, randomBytes(32).toString('hex'));
+  writeFileSync(dir + '/redis', secret + '\r\n');
+  const settings = loadConfig({
+    ...env,
+    AUTH__MODE: 'verify',
+    AUTH__JWT_KEY_FILE: dir + '/jwt',
+    AUTH__SUB_KEY_FILE: dir + '/sub',
+    REDIS__HOST: '127.0.0.1',
+    REDIS__PORT: String(currentPort),
+    REDIS__USERNAME: username,
+    REDIS__PASSWORD_FILE: dir + '/redis',
+    REDIS__DB: '7',
+    REDIS__KEY_PREFIX: username
+  }).auth.redis;
+  const pair = await login();
+  empty(await api.logout(pair));
+  const { jti } = decodeJwt(pair.access_token);
+  const keys = [username + ':auth:ready', username + ':auth:revoked:' + jti];
+  const client = createRedis({ ...settings, reconnectStrategy: false });
+  const observer = createRedis({
+    host: '127.0.0.1',
+    port: currentPort,
+    reconnectStrategy: false,
+    password: redisPassword,
+    database: 7
+  });
+  await redis.sendCommand([
+    'ACL',
+    'SETUSER',
+    username,
+    'on',
+    '>' + secret,
+    '~' + username + ':auth:*',
+    '+select',
+    '+eval',
+    '+get',
+    '+set',
+    '+pexpireat',
+    '+mget'
+  ]);
+  try {
+    await observer.connect();
+    await client.connect();
+    await restore(db, client);
+    assert.deepEqual(await observer.mGet(keys), ['1', '1']);
+    assert.deepEqual(await redis.mGet(keys), [null, null]);
+    assert.equal(await observer.get('auth:revoked:' + jti), null);
+    await assert.rejects(client.get('auth:ready'), /NOPERM/);
+    await assert.rejects(checkBlacklist({ redis: client }, jti), { errcode: 100403 });
+  } finally {
+    if (client.isOpen) client.destroy();
+    await redis.sendCommand(['ACL', 'DELUSER', username]);
+    if (observer.isOpen) {
+      try {
+        await observer.del(keys);
+      } finally {
+        observer.destroy();
+      }
+    }
+  }
 });

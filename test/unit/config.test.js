@@ -187,6 +187,9 @@ test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
       REDIS__DB: '15',
       REDIS__KEY_PREFIX: 'foo'
     }).auth.redis;
+    assert.equal(settings.username, 'reader');
+    assert.equal(settings.password, password);
+    assert.equal(settings.database, 15);
     const client = createRedis(settings);
     assert.equal(client.options.password, password);
     assert.equal(client.options.username, 'reader');
