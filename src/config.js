@@ -131,6 +131,9 @@ export function authConfig(env) {
     mode,
     jwt,
     sub,
+    hashConcurrency: integer(env, 'AUTH__HASH_CONCURRENCY', 64, 2),
+    loginAttempts: integer(env, 'AUTH__LOGIN_ATTEMPTS', 10000, 5),
+    loginWindow: integer(env, 'AUTH__LOGIN_WINDOW_MS', 86400000, 60000),
     access: integer(env, 'AUTH__ACCESS_TTL', 2147483647, 7200),
     refresh: integer(env, 'AUTH__REFRESH_TTL', 2147483647, 604800),
     redis: Object.freeze({

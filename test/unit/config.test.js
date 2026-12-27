@@ -136,6 +136,16 @@ test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
     for (const key of Object.keys(input).filter(k => !k.startsWith('APP__')))
       assert.throws(() => loadConfig({ ...settings, [key]: undefined }), new RegExp(key));
   }
+  for (const [key, field, fallback, max] of [
+    ['AUTH__HASH_CONCURRENCY', 'hashConcurrency', 2, 64],
+    ['AUTH__LOGIN_ATTEMPTS', 'loginAttempts', 5, 10000],
+    ['AUTH__LOGIN_WINDOW_MS', 'loginWindow', 60000, 86400000]
+  ]) {
+    assert.equal(auth[field], fallback);
+    assert.equal(loadConfig({ ...input, [key]: '3' }).auth[field], 3);
+    for (const value of ['', '0', String(max + 1)])
+      assert.throws(() => loadConfig({ ...input, [key]: value }), new RegExp(key));
+  }
   assert.equal(auth.access, 7200);
   assert.equal(auth.refresh, 604800);
   assert.equal(auth.redis.port, 6379);

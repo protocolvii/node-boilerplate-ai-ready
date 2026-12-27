@@ -115,3 +115,21 @@ test('普通员工无法访问管理员接口', async t => {
     } else assert.deepEqual(response.json(), { id: 8, scopes: ['ROLE_MEMBER', 'ROLE_ADMIN'] });
   }
 });
+
+test('登录散列满载快速拒绝，窗口内按账号限流，到期恢复', async t => {
+  const settings = config();
+  Object.assign(settings.auth, { hashConcurrency: 1, loginAttempts: 1, loginWindow: 1000 });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const db = { query: async () => ({ rows: [] }) };
+  const app = buildApp({ config: settings, db });
+  t.after(() => app.close());
+  const api = requests(app);
+  const batch = await Promise.all(['a', 'b', 'c'].map(name => api.login(name, 'bad')));
+  assert.deepEqual(batch.map(r => r.statusCode).sort(), [400, 503, 503]);
+  const denied = await api.login('a', 'bad');
+  assert.equal(denied.statusCode, 503);
+  assert.equal(denied.json().errcode, 400013);
+  now = 1000;
+  assert.equal((await api.login('a', 'bad')).json().errcode, 100400);
+});

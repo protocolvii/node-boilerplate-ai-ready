@@ -16,22 +16,50 @@ function response({ sid, access, refresh }, { created_at, updated_at }, ttl) {
   };
 }
 
+const windows = new WeakMap();
+function countAttempt(auth, ip, username) {
+  const { loginWindow = 60000, loginAttempts = 5 } = auth;
+  if (!windows.has(auth)) windows.set(auth, new Map());
+  const entries = windows.get(auth);
+  const now = performance.now();
+  // 固定窗口按创建时间排列，限制随机用户名占用的内存。
+  for (const [key, value] of entries) {
+    if (value.end > now) break;
+    entries.delete(key);
+  }
+  const key = JSON.stringify([ip, username]);
+  let entry = entries.get(key);
+  if (!entry) {
+    if (entries.size >= 10000) throw new AppError(codes.SERVICE_UNAVAILABLE);
+    entry = { end: now + loginWindow, count: 0 };
+    entries.set(key, entry);
+  }
+  if (entry.count >= loginAttempts) throw new AppError(codes.SERVICE_UNAVAILABLE);
+  entry.count++;
+  return () => {
+    if (entries.get(key) === entry) entries.delete(key);
+  };
+}
+
 export async function login({ db, ip, auth, redis }, input) {
+  const reset = countAttempt(auth, ip, input.username);
   let verified;
   try {
-    verified = await verifyLogin(db, input);
+    verified = await verifyLogin(db, input, auth.hashConcurrency);
   } catch (error) {
     if (error instanceof AppError) await model.audit(db, 'denied', ip);
     throw error;
   }
   if (!redis.isReady) throw new AppError(codes.SERVICE_UNAVAILABLE);
-  return transaction(db, async client => {
+  const result = await transaction(db, async client => {
     const user = await recordLogin(client, verified, ip);
     const pair = await issue(auth, user);
     const dates = await model.insert(client, user.id, pair);
     await model.audit(client, 'login', ip, user.id, pair.sid);
     return response(pair, dates, auth.access);
   });
+  reset();
+  return result;
 }
 
 export function refresh({ db, ip, auth, redis }, { id, sid, jti }) {
