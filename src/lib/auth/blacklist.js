@@ -93,12 +93,16 @@ export async function checkBlacklist({ db, redis, auth }, jti) {
 export async function revoke(client, redis, rows) {
   if (!rows.length) return;
   await client.query('SELECT pg_advisory_xact_lock_shared(51305)');
-  for (const row of rows) {
-    await client.query(
-      'INSERT INTO app.authorizations_blacklist(user_id,auth_uuid,access_jti,access_exp) VALUES($1,$2,$3,$4)',
-      [row.user_id, row.uuid, row.access_jti, row.access_exp]
-    );
-  }
+  await client.query(
+    `INSERT INTO app.authorizations_blacklist(user_id,auth_uuid,access_jti,access_exp)
+ SELECT * FROM unnest($1::integer[],$2::uuid[],$3::uuid[],$4::timestamptz[])`,
+    [
+      rows.map(row => row.user_id),
+      rows.map(row => row.uuid),
+      rows.map(row => row.access_jti),
+      rows.map(row => row.access_exp)
+    ]
+  );
   // 先写缓存再提交。提交结果不明时保留拒绝，禁止删除可能已经生效的撤销。
   try {
     const now = Date.now();

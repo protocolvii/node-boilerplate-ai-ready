@@ -89,5 +89,11 @@ export async function revokeAll(client, { ip, redis }, { id, sid, jti }) {
   if (!rows.some(row => row.uuid === sid && row.access_jti === jti && row.access_exp > Date.now()))
     throw new AppError(codes.UNAUTHORIZED);
   await model.audit(client, 'password', ip, id, sid);
-  await revoke(client, redis, rows);
+  // 刷新令牌仍有效的会话也须关闭，仅撤销未过期的访问令牌。
+  const now = Date.now();
+  await revoke(
+    client,
+    redis,
+    rows.filter(row => row.access_exp > now)
+  );
 }

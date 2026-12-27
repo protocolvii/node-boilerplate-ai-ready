@@ -35,7 +35,7 @@ export async function retire(client, id, sid = null, jti = null) {
   return (
     await client.query(
       `UPDATE app.authorizations SET is_del=1,updated_at=clock_timestamp()
- WHERE user_id=$1 AND is_del=0 AND ($2::uuid IS NULL OR (uuid=$2 AND access_jti=$3 AND access_exp>clock_timestamp()))
+ WHERE user_id=$1 AND is_del=0 AND (($2::uuid IS NULL AND greatest(access_exp,refresh_exp)>clock_timestamp()) OR (uuid=$2 AND access_jti=$3 AND access_exp>clock_timestamp()))
  RETURNING user_id,uuid,access_jti,access_exp`,
       [id, sid, jti]
     )

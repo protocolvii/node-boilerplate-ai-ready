@@ -474,3 +474,29 @@ test('六个并发请求共享恢复，第二批失败不放行，重试补齐�
   await restore(db, redis);
   assert.equal(sizes.length, 5);
 });
+
+test('改密仅审计有效访问令牌，同时关闭仍可刷新的会话', async () => {
+  const expired = await login();
+  const refreshOnly = await login();
+  const first = await login();
+  const second = await login();
+  await db.query(
+    `UPDATE app.authorizations SET access_exp=now()-interval '1 hour',
+ refresh_exp=CASE WHEN uuid=$1 THEN now()-interval '1 minute' ELSE refresh_exp END
+ WHERE uuid IN ($1,$2)`,
+    [expired.id, refreshOnly.id]
+  );
+  empty(await api.change(first, password, 'changed'));
+  unauthorized(await api.refresh(refreshOnly));
+  const { rows } = await db.query('SELECT auth_uuid FROM app.authorizations_blacklist');
+  assert.deepEqual(rows.map(row => row.auth_uuid).sort(), [first.id, second.id].sort());
+  assert.equal(
+    (await db.query('SELECT uuid FROM app.authorizations WHERE is_del=0')).rows[0].uuid,
+    expired.id
+  );
+  for (const pair of [expired, refreshOnly])
+    assert.equal(
+      await redis.get(redis.blacklistKeys.revoked(decodeJwt(pair.access_token).jti)),
+      null
+    );
+});
