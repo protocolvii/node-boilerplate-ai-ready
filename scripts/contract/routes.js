@@ -15,7 +15,14 @@ export async function inventory() {
   const app = buildApp({ config: config() });
   const routes = new Map();
   app.addHook('onRoute', ({ method, url, config, schema, handler }) => {
-    if (method === 'HEAD' || url === '/health/live' || url === '/health/ready') return;
+    // 健康探针属运维端点；config.contract === false 表示后端自有端点（如 hello），都不进业务契约。
+    if (
+      method === 'HEAD' ||
+      url === '/health/live' ||
+      url === '/health/ready' ||
+      config?.contract === false
+    )
+      return;
     const key = method + ' ' + url.replace(/:(\w+)/g, '{$1}');
     const { operationId, scope } = config;
     assert.ok(operationId && !routes.has(operationId), key + ' 缺失或重复 operationId');

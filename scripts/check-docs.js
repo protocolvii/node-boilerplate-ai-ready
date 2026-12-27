@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import pkg from '../package.json' with { type: 'json' };
 import { checkMarkdown, checkSkill } from './docs.js';
-import { inventory } from './contract/routes.js';
+import { buildApp } from '../src/app.js';
+import { config } from '../test/helpers/auth.js';
 
 const skills = ['add-migration', 'contract-sync', 'create-module', 'devlog'];
 assert.deepEqual(readdirSync('.agents/skills').sort(), skills);
@@ -30,7 +31,12 @@ const routes = globSync('src/routes/*.js').filter(
   f => !['src/routes/index.js', 'src/routes/health.js'].includes(f)
 );
 assert.deepEqual(routes.sort(), domains.map(d => 'src/routes/' + d + '.js').sort());
-const handlers = new Set([...(await inventory()).values()].map(route => route.handler));
+// 直接收集实际注册的 handler；契约清单会排除健康探针和 contract:false 的后端自有端点。
+const app = buildApp({ config: config() });
+const handlers = new Set();
+app.addHook('onRoute', ({ handler }) => handlers.add(handler));
+await app.ready();
+await app.close();
 for (const domain of domains) {
   const dir = 'src/api/' + domain;
   for (const file of ['controller', 'service', 'model', 'schemas'])
