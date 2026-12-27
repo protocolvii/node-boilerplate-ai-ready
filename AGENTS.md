@@ -44,8 +44,8 @@
 
 ## 任务收尾
 
-列出完成的接口或能力、验证命令与结果、未验证项和阻塞。完成可验证单元、换人、结束会话或遇阻时追加开发记录，留下可复现入口，保持项目可启动。
+列出完成的接口或能力、验证命令与结果、未验证项和阻塞。只读或纯咨询不写记录。开发完成、换人、结束会话或遇阻时追加开发记录，留下可复现入口，保持项目可启动。
 
 ## 部署镜像
 
-改动[镜像](build/Dockerfile)、[集群模板](process.prod.json)、探针或退出流程时，按[部署手册](docs/deployment.md)追加 `npm run test:smoke`、`npm run test:smoke:image` 和 `npm run docker:build`。PM2 仅用于镜像，迁移单独执行。镜像冒烟仅操作专用 node-ai-backend-image-test-<仓库目录名> 项目。
+改动[镜像](build/Dockerfile)、[集群模板](process.prod.json)、探针或退出流程时，按[部署手册](docs/deployment.md)追加 `npm run test:smoke`、`npm run test:smoke:image` 和 `npm run docker:build`。PM2 仅用于镜像，迁移单独执行。镜像冒烟仅操作专用 node-ai-backend-image-test-<仓库目录名>-<路径摘要> 项目。
