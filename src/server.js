@@ -53,7 +53,7 @@ async function start() {
           setTimeout(() => reject(new Error('Redis 连接超时')), 5000).unref()
         )
       ]);
-      if (config.auth.mode === 'full') await restore(db, redis);
+      if (config.auth.mode === 'full') await restore(db, redis, { force: true });
     }
     app = buildApp({ config, db, redis, logger: logs.logger });
     if (db) app.addHook('onClose', async () => db.end());

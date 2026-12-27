@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createClient } from 'redis';
 import { transaction } from '../db/index.js';
 import { AppError, codes } from '../error/index.js';
@@ -23,30 +24,50 @@ export function createRedis({ username, password, database, keyPrefix, ...socket
   return redis;
 }
 
-// 独占恢复锁与撤销事务的共享锁互斥，避免恢复快照漏掉尚未提交的撤销。
-export async function restore(db, redis) {
+const restoring = new WeakMap();
+
+export function restore(db, redis, { force = false } = {}) {
+  const pending = restoring.get(redis);
+  if (pending) return pending;
+  const task = rebuild(db, redis, force).finally(() => restoring.delete(redis));
+  restoring.set(redis, task);
+  return task;
+}
+
+// 独占恢复锁与撤销事务的共享锁互斥。用临时值检测批次之间的 Redis 重启。
+async function rebuild(db, redis, force) {
   await transaction(db, async client => {
     await client.query('SELECT pg_advisory_xact_lock(51305)');
+    const { ready, revoked } = redis.blacklistKeys;
+    if (!force && (await redis.get(ready)) === '1') return;
+    const generation = randomUUID();
+    if ((await redis.set(ready, generation)) !== 'OK')
+      throw new AppError(codes.SERVICE_UNAVAILABLE);
     const { rows } = await client.query(
       'SELECT access_jti, access_exp FROM app.authorizations_blacklist WHERE access_exp>clock_timestamp()'
     );
-    // 同一个脚本最后才发布可用标记。重启丢失全部键时重新恢复。
-    const now = Date.now();
-    const active = rows.filter(row => row.access_exp.getTime() > now);
-    const result = await redis.eval(
-      `
+    for (let start = 0; start < rows.length; start += 500) {
+      const batch = rows.slice(start, start + 500);
+      const result = await redis.eval(
+        `
+ assert(redis.call('GET',KEYS[1]) == ARGV[1])
  for i=2,#KEYS do
    assert(redis.call('SET',KEYS[i],'1').ok == 'OK')
-   assert(redis.call('PEXPIREAT',KEYS[i],ARGV[i-1]) == 1)
+   assert(redis.call('PEXPIREAT',KEYS[i],ARGV[i]) == 1)
  end
+ return 1`,
+        {
+          keys: [ready, ...batch.map(row => revoked(row.access_jti))],
+          arguments: [generation, ...batch.map(row => String(row.access_exp.getTime()))]
+        }
+      );
+      if (result !== 1) throw new AppError(codes.SERVICE_UNAVAILABLE);
+    }
+    const result = await redis.eval(
+      `
+ assert(redis.call('GET',KEYS[1]) == ARGV[1])
  return redis.call('SET',KEYS[1],'1')`,
-      {
-        keys: [
-          redis.blacklistKeys.ready,
-          ...active.map(row => redis.blacklistKeys.revoked(row.access_jti))
-        ],
-        arguments: active.map(row => String(row.access_exp.getTime()))
-      }
+      { keys: [ready], arguments: [generation] }
     );
     if (result !== 'OK') throw new AppError(codes.SERVICE_UNAVAILABLE);
   });

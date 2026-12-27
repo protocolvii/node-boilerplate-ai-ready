@@ -57,7 +57,7 @@ const tokens = validate({ schema: tokenResponse });
 const profile = validate({ schema: userResponse });
 beforeEach(async () => {
   await resetDatabase(db);
-  await restore(db, redis);
+  await restore(db, redis, { force: true });
   await initializeAdmin(db, 'admin', password);
 });
 async function login(name = 'admin', pass = password) {
@@ -442,4 +442,35 @@ test('刷新已过期的访问令牌只追加审计，撤销和恢复均不覆�
   assert.equal(await redis.get(key), 'sentinel');
   await restore(db, redis);
   assert.equal(await redis.get(key), 'sentinel');
+});
+
+test('六个并发请求共享恢复，第二批失败不放行，重试补齐全部键', async t => {
+  const pair = await login();
+  const { rows } =
+    await db.query(`INSERT INTO app.authorizations_blacklist(user_id,auth_uuid,access_jti,access_exp)
+ SELECT 1,gen_random_uuid(),gen_random_uuid(),clock_timestamp()+interval '1 hour' FROM generate_series(1,501)
+ RETURNING access_jti`);
+  const keys = rows.map(row => redis.blacklistKeys.revoked(row.access_jti));
+  t.after(() => redis.del(keys));
+  const ready = redis.blacklistKeys.ready;
+  await redis.del(ready);
+  const run = redis.eval.bind(redis);
+  const sizes = [];
+  t.mock.method(redis, 'eval', async (script, options) => {
+    assert.notEqual(await redis.get(ready), '1');
+    sizes.push(options.keys.length - 1);
+    if (sizes.length === 2) throw new Error('第二批失败');
+    return run(script, options);
+  });
+  assert.equal((await api.current(pair)).statusCode, 503);
+  assert.notEqual(await redis.get(ready), '1');
+  const connect = t.mock.method(db, 'connect');
+  const results = await Promise.all(Array.from({ length: 6 }, () => api.current(pair)));
+  assert.ok(results.every(r => r.statusCode === 200));
+  assert.equal(connect.mock.calls.filter(call => call.arguments.length === 0).length, 1); // 仅恢复事务直接获取连接
+  assert.deepEqual(sizes, [500, 1, 500, 1, 0]);
+  assert.equal(await redis.get(ready), '1');
+  assert.ok((await redis.mGet(keys)).every(v => v === '1'));
+  await restore(db, redis);
+  assert.equal(sizes.length, 5);
 });
