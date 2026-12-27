@@ -12,8 +12,27 @@ const env = { APP__HOST: 'localhost', APP__PORT: '65535' };
 
 test('转换端口与限制值，配置只读', () => {
   const { app } = loadConfig({ ...env, APP__BODY_LIMIT: '512', APP__SHUTDOWN_TIMEOUT: '20' });
-  assert.deepEqual(app, { host: 'localhost', port: 65535, bodyLimit: 512, shutdownTimeout: 20 });
+  assert.deepEqual(app, {
+    host: 'localhost',
+    port: 65535,
+    bodyLimit: 512,
+    shutdownTimeout: 20,
+    trustProxy: false
+  });
   assert.ok(Object.isFrozen(app));
+});
+
+test('反向代理信任配置：默认关闭，支持 true、跳数和可信网段', () => {
+  assert.equal(loadConfig(env).app.trustProxy, false);
+  assert.equal(loadConfig({ ...env, APP__TRUST_PROXY: 'false' }).app.trustProxy, false);
+  assert.equal(loadConfig({ ...env, APP__TRUST_PROXY: 'true' }).app.trustProxy, true);
+  assert.equal(loadConfig({ ...env, APP__TRUST_PROXY: '1' }).app.trustProxy, 1);
+  assert.equal(
+    loadConfig({ ...env, APP__TRUST_PROXY: 'loopback, 10.0.0.0/8' }).app.trustProxy,
+    'loopback,10.0.0.0/8'
+  );
+  for (const value of ['-1', '11', 'yes', '10.0.0.0/8,', 'not-a-proxy'])
+    assert.throws(() => loadConfig({ ...env, APP__TRUST_PROXY: value }), /APP__TRUST_PROXY/);
 });
 
 test('区分缺失、空白和类型错误', () => {
@@ -152,16 +171,6 @@ test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
     assert.equal(loadConfig(settings).auth.mode, mode);
     for (const key of Object.keys(input).filter(k => !k.startsWith('APP__')))
       assert.throws(() => loadConfig({ ...settings, [key]: undefined }), new RegExp(key));
-  }
-  for (const [key, field, fallback, max] of [
-    ['AUTH__HASH_CONCURRENCY', 'hashConcurrency', 2, 64],
-    ['AUTH__LOGIN_ATTEMPTS', 'loginAttempts', 5, 10000],
-    ['AUTH__LOGIN_WINDOW_MS', 'loginWindow', 60000, 86400000]
-  ]) {
-    assert.equal(auth[field], fallback);
-    assert.equal(loadConfig({ ...input, [key]: '3' }).auth[field], 3);
-    for (const value of ['', '0', String(max + 1)])
-      assert.throws(() => loadConfig({ ...input, [key]: value }), new RegExp(key));
   }
   assert.equal(auth.access, 7200);
   assert.equal(auth.refresh, 604800);

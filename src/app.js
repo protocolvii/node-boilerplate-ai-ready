@@ -17,6 +17,7 @@ export function buildApp({
     return503OnClosing: false,
     logController: new AccessController(),
     requestIdHeader: false,
+    trustProxy: config.app.trustProxy,
     genReqId: () => randomUUID(),
     bodyLimit: config.app.bodyLimit,
     routerOptions: { querystringParser: parseQuery },

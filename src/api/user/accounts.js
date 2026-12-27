@@ -4,11 +4,11 @@ import { AppError, codes } from '../../lib/error/index.js';
 import { project } from '../../lib/error/project.js';
 import { transaction } from '../../lib/db/index.js';
 
-export async function verifyLogin(db, { username, password }, limit) {
+export async function verifyLogin(db, { username, password }) {
   const row = await model.credentials(db, username);
   // 未命中账号也执行一次同成本运算，避免快速失败暴露账号是否存在。
-  if (!row) await hashPassword(password, limit);
-  if (!row || !(await matches(row.password_hash, password, limit)))
+  if (!row) await hashPassword(password);
+  if (!row || !(await matches(row.password_hash, password)))
     throw new AppError(project.INVALID_LOGIN);
   if (!row.is_enabled) throw new AppError(project.DISABLED);
   return row;

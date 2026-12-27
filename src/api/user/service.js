@@ -20,13 +20,9 @@ export async function changePassword(
   if (new_password !== confirm_password) throw new AppError(project.PASSWORD_MISMATCH);
   await transaction(ctx.db, async client => {
     const user = await activeUser(client, identity.id);
-    if (!(await matches(user.password_hash, old_password, ctx.auth.hashConcurrency)))
+    if (!(await matches(user.password_hash, old_password)))
       throw new AppError(project.OLD_PASSWORD);
-    await model.setPassword(
-      client,
-      user.id,
-      await hashPassword(new_password, ctx.auth.hashConcurrency)
-    );
+    await model.setPassword(client, user.id, await hashPassword(new_password));
     await revokeAll(client, ctx, identity);
   });
 }

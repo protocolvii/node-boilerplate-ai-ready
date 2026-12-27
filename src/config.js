@@ -70,6 +70,27 @@ export function databaseConfig(env) {
   });
 }
 
+// 只信任显式配置的反向代理：false（默认）、true、跳数，或逗号分隔的可信地址/CIDR/loopback 等关键字。
+function trustProxy(env) {
+  const value = env.APP__TRUST_PROXY;
+  if (value === undefined || value === '' || value === 'false') return false;
+  if (value === 'true') return true;
+  if (/^\d+$/.test(value)) {
+    const hops = Number(value);
+    if (hops > 10) throw new Error('APP__TRUST_PROXY 跳数过大');
+    return hops;
+  }
+  const items = value.split(',').map(item => item.trim());
+  const ok = item =>
+    item === 'loopback' ||
+    item === 'linklocal' ||
+    item === 'uniquelocal' ||
+    isIP(item) > 0 ||
+    /^[0-9a-fA-F:.]+\/\d+$/.test(item);
+  if (!items.length || !items.every(ok)) throw new Error('APP__TRUST_PROXY 非法');
+  return items.join(',');
+}
+
 export function loadConfig(env = process.env) {
   const host = hostname(env, 'APP__HOST');
   const mode = env.NODE_ENV ?? 'development';
@@ -101,7 +122,8 @@ export function loadConfig(env = process.env) {
       host,
       port: env.NODE_ENV === 'test' && env.APP__PORT === '0' ? 0 : integer(env, 'APP__PORT', 65535),
       bodyLimit: integer(env, 'APP__BODY_LIMIT', Number.MAX_SAFE_INTEGER, 1048576),
-      shutdownTimeout: integer(env, 'APP__SHUTDOWN_TIMEOUT', 2147483647, 10000)
+      shutdownTimeout: integer(env, 'APP__SHUTDOWN_TIMEOUT', 2147483647, 10000),
+      trustProxy: trustProxy(env)
     })
   });
 }
@@ -146,9 +168,6 @@ export function authConfig(env) {
     mode,
     jwt,
     sub,
-    hashConcurrency: integer(env, 'AUTH__HASH_CONCURRENCY', 64, 2),
-    loginAttempts: integer(env, 'AUTH__LOGIN_ATTEMPTS', 10000, 5),
-    loginWindow: integer(env, 'AUTH__LOGIN_WINDOW_MS', 86400000, 60000),
     access: integer(env, 'AUTH__ACCESS_TTL', 2147483647, 7200),
     refresh: integer(env, 'AUTH__REFRESH_TTL', 2147483647, 604800),
     redis: Object.freeze({

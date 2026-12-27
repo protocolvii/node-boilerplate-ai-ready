@@ -18,6 +18,8 @@
 
 ## 注入配置与运行
 
+部署在反向代理后时设置 `APP__TRUST_PROXY`（可信代理地址/CIDR 或跳数）：默认不信任代理头，`request.ip` 取连接对端地址，登录审计和 `last_login_ip` 会记成代理地址，以后加按来源限流也拿不到真实客户端 IP。只填可信代理，勿设 `true` 暴露给不可信来源，客户端可伪造 `X-Forwarded-For`。
+
 按[清单](../.env.example)准备部署环境变量文件，由编排生成到仓库外。设置 APP__HOST=0.0.0.0、APP__PORT=3000、NODE_ENV=production（测试用 test）、LOG__DIR=/app/logs。填写 DB__HOST、DB__PORT、DB__NAME、DB__USER 和 DB__POOL_MAX。完整模板还要设置 REDIS__HOST 和 REDIS__PORT。将 DB__PASSWORD_FILE、REDIS__PASSWORD_FILE、AUTH__JWT_KEY_FILE、AUTH__SUB_KEY_FILE 分别指向 /run/secrets 下四个独立的只读文件，内容要求见[配置](configuration.md)。确保 UID 1000 可读。Redis 可使用独立或共享实例，遵循[撤销规则](authentication.md)。
 
 接入现成 Redis 前逐项检查。

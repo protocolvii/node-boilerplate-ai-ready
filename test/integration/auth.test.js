@@ -94,16 +94,6 @@ async function revoked(pair) {
   unauthorized(await api.current(pair));
   unauthorized(await api.refresh(pair));
 }
-test('成功登录提交后重置同一窗口内的尝试次数', async t => {
-  const settings = config();
-  settings.auth.loginAttempts = 2;
-  const instance = buildApp({ config: settings, db, redis });
-  t.after(() => instance.close());
-  const client = requests(instance);
-  assert.equal((await client.login('admin', 'bad')).statusCode, 400);
-  for (let i = 0; i < 2; i++) assert.equal((await client.login('admin', password)).statusCode, 200);
-});
-
 test('管理员只初始化一次，登录审计、禁用和软删唯一性', async () => {
   await assert.rejects(initializeAdmin(db, 'second', password), /已有管理员/);
   for (const [name, pass] of [
