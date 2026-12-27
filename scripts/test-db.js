@@ -6,7 +6,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync }
 import { homedir, tmpdir, devNull } from 'node:os';
 import { basename, join } from 'node:path';
 import { createTestDatabase, resetDatabase } from '../test/helpers/database.js';
-import { dbmate, dumpStandalone, normalizeDump } from './dbmate.js';
+import { dbmate, dumpSchema, normalizeDump } from './dbmate.js';
 
 const image = process.argv[2] === 'image';
 const base = image ? 'node-ai-backend-image-test' : 'node-ai-backend-test';
@@ -68,7 +68,7 @@ async function prepare(dir) {
       await run('migrate');
       await run('status');
       const file = join(dir, 'schema.sql');
-      dumpStandalone(db, file, compose('ps', '-q', 'postgres'));
+      await dumpSchema(db, file, compose('ps', '-q', 'postgres'));
       assert.equal(normalizeDump(readFileSync(file, 'utf8')), normalizeDump(original));
     }
     await resetDatabase(pool);

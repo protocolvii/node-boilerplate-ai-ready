@@ -2,7 +2,7 @@ import { resolve, delimiter } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { devNull } from 'node:os';
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, writeFileSync, openSync, closeSync } from 'node:fs';
 import { Client } from 'pg';
 import { ownership } from './ownership.js';
 
@@ -115,6 +115,49 @@ export async function dbmate(db, command, policy = ownership) {
   }
 }
 
-export function dumpStandalone(db, file, container) {
-  invoke(db, ownership, ['--schema-file', file, 'dump'], dumpEnv(db, container));
+export async function assertTables(client, names) {
+  if (!names.length) return;
+  const { rows } = await client.query(
+    `
+ SELECT name FROM unnest($1::text[]) name
+ LEFT JOIN pg_class c ON c.relname=name AND c.relnamespace=to_regnamespace('app')
+ WHERE c.relkind IS DISTINCT FROM 'r' OR c.relispartition OR EXISTS (
+ SELECT 1 FROM pg_attribute a JOIN pg_type t ON t.oid=a.atttypid
+ WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+ AND t.typnamespace <> 'pg_catalog'::regnamespace)`,
+    [names]
+  );
+  if (rows.length)
+    throw new Error('缺表或非普通表、分区、自定义类型不受支持 ' + rows.map(r => r.name).join(', '));
+}
+
+export async function dumpSchema(db, file, container, policy = ownership) {
+  const extra = dumpEnv(db, container);
+  if (!policy.shared) return invoke(db, policy, ['--schema-file', file, 'dump'], extra);
+  if (!policy.owned.length) return writeFileSync(file, '-- No owned tables.\n');
+  const client = new Client(db);
+  await client.connect();
+  try {
+    await assertTables(client, policy.owned);
+  } finally {
+    await client.end();
+  }
+  const fd = openSync(file, 'w');
+  try {
+    const result = spawnSync(
+      resolve('scripts/postgres/pg_dump'),
+      [
+        '--schema-only',
+        '--no-owner',
+        '--no-privileges',
+        '--strict-names',
+        ...policy.owned.flatMap(name => ['-t', 'app.' + name]),
+        'postgres://127.0.0.1:' + db.port + '/' + encodeURIComponent(db.database)
+      ],
+      { env: { HOME: process.env.HOME, ...extra }, stdio: ['ignore', fd, 'inherit'] }
+    );
+    if (result.status !== 0) throw new Error('自有表导出失败');
+  } finally {
+    closeSync(fd);
+  }
 }

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { databaseConfig } from '../src/config.js';
-import { dbmate, newMigration, dumpStandalone, normalizeDump } from './dbmate.js';
+import { dbmate, newMigration, dumpSchema, normalizeDump } from './dbmate.js';
 const [command, name] = process.argv.slice(2);
 const db = databaseConfig(process.env);
 if (command === 'new') {
@@ -22,7 +22,7 @@ if (command === 'new') {
     try {
       const file = dir + '/schema.sql';
       if (command !== 'dump') await dbmate(db, command);
-      dumpStandalone(db, file, compose('ps', '-q', 'postgres'));
+      await dumpSchema(db, file, compose('ps', '-q', 'postgres'));
       const schema = 'db/schema.sql';
       const read = path => normalizeDump(readFileSync(path, 'utf8'));
       if (!existsSync(schema) || read(file) !== read(schema)) renameSync(file, schema);
