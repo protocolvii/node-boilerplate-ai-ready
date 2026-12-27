@@ -2,6 +2,16 @@
 
 默认不接入。保留 contracts/error-codes.yaml 即可运行全部开发检查。启动只读本地代码和运行配置，生产无需契约、测试夹具或开发依赖。响应 Schema 留在域内 schemas.js，禁止注册 schema.response。
 
+## 归属、起草与移交
+
+初始化时决定整仓唯一来源，最迟在首个正式业务接口开发前确认。独立后端默认 origin，前端已有权威源用 upstream，原型和内部服务可无契约。在 [决策记录](../DECISIONS.md)写明维护者和依据，在 README 公布入口，接入后与 CONTRACT.yaml 保持一致。
+
+新接口由源维护者先起草 OpenAPI、规则与验收例子，再实现。存量接口可先实现后补契约，按实际请求、响应和副作用逐项核对。一次变更交付实现、契约、测试和文档。向消费者提供[契约目录](../contracts/README.md)的版本或提交、变更操作清单、状态与冻结范围。实现记录只链接定义并说明差异。
+
+两端已有草稿时按 operationId 对齐方法、路径、身份、参数、响应、错误码与副作用。单列缺项、疑似改名及共享组件差异，双方逐项确认后合入唯一源，另一份停止独立维护。
+
+前端初稿移交后端时，记录交接提交与版本，由前端确认停止写入，后端在未接入的工作区以 origin 草稿承接核对后的定义，更新来源和交付入口，消费者切换到新源。已有 upstream 锁时须单独审批迁移并保留旧基线，常规同步和初始化均不能切换角色。移交不自动冻结。
+
 ## 三种工作方式
 
 - 无声明时，`npm run test:contract` 报告「未接入外部契约」，检查登记表、生成文件和实际路由。残留未声明的快照会报错。
@@ -9,7 +19,7 @@
 - 整仓 upstream 提交只读快照。先确认唯一来源、版本和授权，再从已核实的本地 Git 仓库同步。禁止手改或重算锁。
 
 ```sh
-cp -R test/fixtures/origin/. contracts/
+npm run contract:init
 npm run contract:inspect
 npm run test:contract
 ```
@@ -18,11 +28,14 @@ npm run test:contract
 
 ```sh
 npm run contract:sync -- "$SOURCE_REPO" "$(git -C "$SOURCE_REPO" rev-parse "$TAG^{commit}")"
+npm run error-codes:generate
+# 补齐本地实现和测试后再执行
 npm run contract:check
+npm run test:contract
 npm run verify
 ```
 
-只同步 openapi.yaml、error-codes.yaml、modules 和 examples 下的单层 Markdown 及 CONTRACT.yaml。内置模块要求 modules/auth.md 和 examples/auth.md。项目码表有差异或涉及删除时停止，先列出差异并与唯一源协调，禁止自动覆盖或重编号。系统码沿用 docs/system-error-codes.json，生成物按 README 检查。不要在 source 里写入凭据。
+只同步 openapi.yaml、error-codes.yaml、modules 和 examples 下的单层 Markdown 及 CONTRACT.yaml。内置模块要求 modules/auth.md 和 examples/auth.md。同步只校验源文件完整性、格式、角色、来源、锁及项目码兼容性，允许先接收尚未实现的操作。新增项目码须名称和号码唯一且避开系统保留范围。已有项改义、改号、删除或号码冲突会列出差异并停止，受管文件删除也需回源协调，禁止自动重编号。同步后更新生成物。实现一致性由 contract:check 与 test:contract 在合入前把关。系统码沿用 docs/system-error-codes.json，生成物按 README 检查。不要在 source 里写入凭据。
 
 同步校验源声明的 tag（如有）指向所选 commit，记录来源、版本、完整 commit、pulled_at 和 SHA-256。离线检查覆盖文件内容与声明元数据，Git 基线额外防止撤销只读角色、更换来源或同一提交换锁。摘要不证明来源身份。合入前从可信源复核提交与 tag，审查锁文件变化。默认与 HEAD 对比，CI 设置 CONTRACT_BASE 为合入前提交。远程不可用时明确记录未核验。
 

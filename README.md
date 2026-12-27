@@ -42,11 +42,25 @@ npm run dev
 
 用 `curl -i http://127.0.0.1:3000/health/live` 查看 X-Request-Id。默认开发日志见 `logs/development/worker-0/current.log`。[日志约定](docs/logging.md)说明查看、清理与部署隔离。用 `npm run test:smoke` 验证请求终态、滚动与退出刷新。
 
-## 可选契约
+## 项目初始化与契约归属
+
+脚手架出厂无契约。初始化时选定整仓归属，最迟在首个正式业务接口开发前写入 [DECISIONS.md](DECISIONS.md)，并在项目 README 标明维护者和文档入口。接入时由 contracts/CONTRACT.yaml 声明角色、来源和版本，无需环境开关。
+
+| 项目情况         | 选择               | 接口文档由谁维护                     |
+| ---------------- | ------------------ | ------------------------------------ |
+| 独立后端业务项目 | origin（推荐默认） | 后端手写 OpenAPI，随接口交付         |
+| 前端已有权威契约 | upstream           | 前端维护唯一源，后端接收只读快照     |
+| 原型或内部服务   | 无契约             | 不创建角色文件，按需求和内部约定开发 |
+
+### 如何开始有 OpenAPI 的项目
+
+1. 安装依赖后运行 `npm run contract:inspect`。选择 origin 时，在未接入的项目运行 `npm run contract:init`，从[内置草稿](test/fixtures/origin/)起步。已有项目码保留，已有声明或草稿目录会阻止初始化。
+2. 在 CONTRACT.yaml 填写实际 source，使 version 与 OpenAPI 的 info.version 一致。先手写新操作、规则和验收例子，再实现并补测。工具不会从路由导出 OpenAPI。选择 upstream 时跳过初始化，按[同步流程](docs/contract-development.md)接收指定提交。
+3. 运行 `npm run contract:inspect`、`npm run contract:check` 和 `npm run test:contract`。草稿仅预检。交付[契约目录](contracts/README.md)和对应版本，标明冻结范围。
 
 开发工具支持 YAML 1.2 Core Schema 的单文档契约，限字符串键和 JSON 兼容数据，兼容原有 JSON 写法。生产运行时无需 YAML 依赖。
 
-默认无外部契约。`npm run contract:inspect` 查看角色和操作差异，`npm run contract:check` 做静态对照，`npm run test:contract` 在接入后运行真实业务验收。未接入时只检查内部规范。`npm run verify` 在两种情况下都运行 HTTP 和真实集成测试。见[契约开发](docs/contract-development.md)。
+`npm run contract:inspect` 查看角色和操作差异，`npm run contract:check` 做静态对照，`npm run test:contract` 在接入后运行真实业务验收。未接入时只检查内部规范。`npm run verify` 在两种情况下都运行 HTTP 和真实集成测试。见[契约开发](docs/contract-development.md)。
 
 ## 开始开发
 

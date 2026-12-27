@@ -7,6 +7,8 @@ description: 新增业务域、增加接口组或扩展现有域时使用。不�
 
 ## 输入检查
 
+初始化时核对 README、决策记录和角色声明，最迟在首个正式业务接口前确认。独立后端默认 origin，前端权威源用 upstream，原型或内部服务可无契约。获准新建 origin 时用 `npm run contract:init`，填写实际来源。
+
 按[开发指南](../../../docs/development.md)核对需求、授权和契约角色。先读最近的[目标域示例](../../../docs/templates/module.md)，判断能否复用已有域。列出操作、路径、身份、归属、成功结果、失败码和数据变化。
 
 ## 执行步骤
@@ -21,5 +23,7 @@ description: 新增业务域、增加接口组或扩展现有域时使用。不�
 运行 `npm run test:http` 和 `npm run verify`。涉及契约再跑 `npm run test:contract`，区分内部检查与正式验收。
 
 ## 交付
+
+新增操作先由唯一源起草，存量可后补。一次交付实现、契约、测试和接口文档，按版本和 operationId 引用 OpenAPI、规则、例子和项目码，不重复字段表。
 
 更新[实现记录](../../../docs/templates/implementation.md)，报告接口、数据影响、验证证据、缺口和阻塞。
