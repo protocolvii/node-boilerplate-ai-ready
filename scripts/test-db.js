@@ -1,3 +1,4 @@
+import { ownership } from './ownership.js';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -5,7 +6,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync }
 import { homedir, tmpdir, devNull } from 'node:os';
 import { basename, join } from 'node:path';
 import { createTestDatabase, resetDatabase } from '../test/helpers/database.js';
-import { dbmate, dumpEnv, normalizeDump } from './dbmate.js';
+import { dbmate, dumpStandalone, normalizeDump } from './dbmate.js';
 
 const image = process.argv[2] === 'image';
 const base = image ? 'node-ai-backend-image-test' : 'node-ai-backend-test';
@@ -42,11 +43,11 @@ async function prepare(dir) {
   const pool = await createTestDatabase();
   try {
     const db = pool.options;
-    const run = async (...args) => {
+    const run = async (command, policy) => {
       if (interrupted) throw new Error('测试已中断');
       const checked = await createTestDatabase();
       try {
-        dbmate(checked.options, ['--no-dump-schema', ...args]);
+        await dbmate(checked.options, command, policy);
       } finally {
         await checked.end();
       }
@@ -54,20 +55,20 @@ async function prepare(dir) {
     const exists = async name =>
       (await pool.query('SELECT to_regnamespace($1) IS NOT NULL AS present', [name])).rows[0]
         .present;
-    if (!reset && !(await exists('app'))) {
+    if (!ownership.shared && !reset && !(await exists('app'))) {
       const initial = '20261226182323_initialize_app_schema.sql';
       copyFileSync('db/migrations/' + initial, join(dir, initial));
-      await run('-d', dir, 'migrate');
+      await run('migrate', { ...ownership, dir });
       assert.ok(await exists('app'));
-      await run('-d', dir, 'rollback');
+      await run('rollback', { ...ownership, dir });
       assert.ok(!(await exists('app')));
     }
-    await run('migrate', '--strict');
+    await run('migrate');
     if (!reset) {
-      await run('migrate', '--strict');
-      dbmate(db, ['status', '--strict', '--exit-code']);
+      await run('migrate');
+      await run('status');
       const file = join(dir, 'schema.sql');
-      dbmate(db, ['--schema-file', file, 'dump'], dumpEnv(db, compose('ps', '-q', 'postgres')));
+      dumpStandalone(db, file, compose('ps', '-q', 'postgres'));
       assert.equal(normalizeDump(readFileSync(file, 'utf8')), normalizeDump(original));
     }
     await resetDatabase(pool);
