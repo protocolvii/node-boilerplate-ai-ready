@@ -75,7 +75,7 @@ export function loadConfig(env = process.env) {
   });
   return Object.freeze({
     log,
-    auth: Object.keys(env).some(key => /^(AUTH|REDIS)__/.test(key)) ? authConfig(env) : undefined,
+    auth: authConfig(env),
     db: Object.keys(env).some(key => key.startsWith('DB__')) ? databaseConfig(env) : undefined,
     app: Object.freeze({
       host,
@@ -98,7 +98,16 @@ function secret(env, key) {
   return Buffer.from(raw, 'hex');
 }
 
+export function authMode(env) {
+  if (env.AUTH__MODE === undefined)
+    return Object.keys(env).some(key => /^(AUTH|REDIS)__/.test(key)) ? 'full' : 'disabled';
+  if (!['disabled', 'verify', 'full'].includes(env.AUTH__MODE)) throw new Error('AUTH__MODE 非法');
+  return env.AUTH__MODE;
+}
+
 export function authConfig(env) {
+  const mode = authMode(env);
+  if (mode === 'disabled') return undefined;
   const jwt = secret(env, 'AUTH__JWT_KEY_FILE');
   const sub = secret(env, 'AUTH__SUB_KEY_FILE');
   if (jwt.equals(sub)) throw new Error('AUTH__SUB_KEY_FILE 必须使用独立密钥');
@@ -106,6 +115,7 @@ export function authConfig(env) {
   if (redisKey.equals(jwt) || redisKey.equals(sub))
     throw new Error('REDIS__PASSWORD_FILE 必须使用独立凭证');
   return Object.freeze({
+    mode,
     jwt,
     sub,
     access: integer(env, 'AUTH__ACCESS_TTL', 2147483647, 7200),

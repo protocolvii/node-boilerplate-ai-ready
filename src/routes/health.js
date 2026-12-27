@@ -1,5 +1,5 @@
 import { checkDatabase } from '../lib/db/index.js';
-import { ensureBlacklist } from '../lib/auth/blacklist.js';
+import { ensureBlacklist, requireBlacklist } from '../lib/auth/blacklist.js';
 import { AppError, codes } from '../lib/error/index.js';
 
 export function registerHealthRoutes(app) {
@@ -11,7 +11,8 @@ export function registerHealthRoutes(app) {
   let pending;
   async function probe() {
     await checkDatabase(app.db);
-    if (app.auth) await ensureBlacklist(app.db, app.redis);
+    if (app.auth?.mode === 'verify') await requireBlacklist(app.redis);
+    if (app.auth?.mode === 'full') await ensureBlacklist(app.db, app.redis);
   }
   app.get('/health/ready', ready, async () => {
     const unavailable = new AppError(codes.SERVICE_UNAVAILABLE);

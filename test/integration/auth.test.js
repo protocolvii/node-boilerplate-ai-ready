@@ -1,3 +1,5 @@
+import { authenticate } from '../../src/lib/auth/index.js';
+import { issue } from '../../src/lib/auth/tokens.js';
 import { contractClient } from '../helpers/contract.js';
 import { isDeepStrictEqual } from 'node:util';
 import assert from 'node:assert/strict';
@@ -233,6 +235,26 @@ test('初始化脚本从标准输入建号，真实入口连接依赖、登录�
   writeFileSync(settings.DB__PASSWORD_FILE, db.options.password);
   for (const key of [settings.AUTH__JWT_KEY_FILE, settings.AUTH__SUB_KEY_FILE])
     writeFileSync(key, randomBytes(32).toString('hex'));
+  const denied = spawnSync(process.execPath, ['scripts/admin.js', 'first'], {
+    env: { ...settings, AUTH__MODE: 'verify' },
+    input: password + '\n',
+    encoding: 'utf8',
+    timeout: 5000
+  });
+  assert.equal(denied.status, 1);
+  assert.match(denied.stderr, /仅允许 AUTH__MODE=full/);
+  await redis.del('auth:ready');
+  const verifier = fork('src/server.js', { env: { ...settings, AUTH__MODE: 'verify' } });
+  t.after(() => {
+    if (verifier.exitCode === null && !verifier.signalCode) verifier.kill('SIGKILL');
+  });
+  const stopped = once(verifier, 'exit');
+  const [started] = await Promise.race([once(verifier, 'message'), stopped]);
+  assert.ok(started?.port);
+  assert.equal((await fetch('http://127.0.0.1:' + started.port + '/health/ready')).status, 503);
+  assert.equal(await redis.get('auth:ready'), null);
+  verifier.kill('SIGTERM');
+  assert.deepEqual(await stopped, [0, null]);
   const init = spawnSync(process.execPath, ['scripts/admin.js', 'first'], {
     env: settings,
     input: password + '\n',
@@ -277,4 +299,55 @@ test('A5 确认密码不一致时保留密码、会话和撤销状态', async ()
   assert.ok(isDeepStrictEqual(await state(), before));
   assert.equal((await db.query('SELECT FROM app.authorizations_blacklist')).rowCount, 0);
   assert.equal((await api.current(pair)).statusCode, 200);
+});
+
+test('verify 实例只读共享撤销状态，缺标记和断线均拒绝认证', async t => {
+  const pair = await login();
+  const before = async () => (await db.query('SELECT * FROM app.authorizations_blacklist')).rows;
+  assert.deepEqual(await before(), []);
+  const verifier = buildApp({
+    config: { ...config(), auth: { ...app.auth, mode: 'verify' } },
+    db,
+    redis
+  });
+  t.after(() => verifier.close());
+  verifier.get(
+    '/business',
+    { config: { operationId: 'business', scope: 'ROLE_ADMIN' } },
+    async request => authenticate(request, 'ROLE_ADMIN')
+  );
+  const call = token =>
+    verifier.inject({ url: '/business', headers: { authorization: 'Bearer ' + token } });
+  const ok = await call(pair.access_token);
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(ok.json(), { id: 1, scopes: ['ROLE_MEMBER', 'ROLE_ADMIN'] });
+  const member = await issue(app.auth, { id: 2 });
+  assert.equal((await call(member.access.token)).statusCode, 403);
+  const expired = await issue({ ...app.auth, access: -1 }, { id: 1, user_type: 10 });
+  assert.equal((await call(expired.access.token)).statusCode, 401);
+  const api = requests(verifier);
+  for (const response of [
+    await api.login('a', 'b'),
+    await api.logout(pair),
+    await api.refresh(pair),
+    await api.current(pair),
+    await api.change(pair, 'a', 'b')
+  ])
+    assert.equal(response.statusCode, 404);
+  const key = 'auth:revoked:' + decodeJwt(pair.access_token).jti;
+  await redis.set(key, '1', { EX: 60 });
+  assert.equal((await call(pair.access_token)).statusCode, 401);
+  await redis.del(key);
+  assert.equal((await verifier.inject('/health/ready')).statusCode, 200);
+  await redis.del('auth:ready');
+  assert.equal((await call(pair.access_token)).statusCode, 503);
+  assert.equal((await verifier.inject('/health/ready')).statusCode, 503);
+  assert.equal(await redis.get('auth:ready'), null);
+  redis.destroy();
+  try {
+    assert.equal((await call(pair.access_token)).statusCode, 503);
+  } finally {
+    await redis.connect();
+  }
+  assert.deepEqual(await before(), []);
 });

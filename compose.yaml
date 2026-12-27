@@ -44,4 +44,4 @@ secrets:
   password:
     file: ${DB__PASSWORD_FILE:?}
   redis_password:
-    file: ${REDIS__PASSWORD_FILE:?}
+    file: ${REDIS__PASSWORD_FILE:-.secrets/redis}

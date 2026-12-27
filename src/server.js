@@ -45,7 +45,7 @@ async function start() {
   try {
     if (config.db) db = createPool(config.db, logs.logger);
     if (config.auth) {
-      if (!db) throw new Error('鉴权需要数据库');
+      if (config.auth.mode === 'full' && !db) throw new Error('鉴权需要数据库');
       redis = createRedis(config.auth.redis, logs.logger);
       await Promise.race([
         redis.connect(),
@@ -53,7 +53,7 @@ async function start() {
           setTimeout(() => reject(new Error('Redis 连接超时')), 5000).unref()
         )
       ]);
-      await restore(db, redis);
+      if (config.auth.mode === 'full') await restore(db, redis);
     }
     app = buildApp({ config, db, redis, logger: logs.logger });
     if (db) app.addHook('onClose', async () => db.end());

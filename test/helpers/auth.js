@@ -5,7 +5,13 @@ import { env } from './app.js';
 export function config() {
   return {
     ...loadConfig(env),
-    auth: { jwt: randomBytes(32), sub: randomBytes(32), access: 7200, refresh: 604800 }
+    auth: {
+      mode: 'full',
+      jwt: randomBytes(32),
+      sub: randomBytes(32),
+      access: 7200,
+      refresh: 604800
+    }
   };
 }
 export function requests(app) {

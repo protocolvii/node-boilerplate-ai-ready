@@ -4,7 +4,8 @@ import { registerUserRoutes } from './user.js';
 
 export async function registerRoutes(app) {
   registerHealthRoutes(app);
-  if (!app.auth) return;
-  registerAuthorizationRoutes(app);
-  registerUserRoutes(app);
+  if (app.auth?.mode === 'full') {
+    registerAuthorizationRoutes(app);
+    registerUserRoutes(app);
+  }
 }

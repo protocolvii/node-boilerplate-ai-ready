@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { loadConfig } from '../../src/config.js';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { copyFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 
@@ -121,6 +121,20 @@ test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
   ])
     writeFileSync(file, randomBytes(32).toString('hex'));
   const { auth } = loadConfig(input);
+  assert.equal(auth.mode, 'full');
+  assert.equal(loadConfig(env).auth, undefined);
+  assert.equal(
+    loadConfig({ ...input, AUTH__MODE: 'disabled', AUTH__JWT_KEY_FILE: 'missing' }).auth,
+    undefined
+  );
+  for (const mode of ['', 'bad', ' '])
+    assert.throws(() => loadConfig({ ...env, AUTH__MODE: mode }), /AUTH__MODE/);
+  for (const mode of ['verify', 'full']) {
+    const settings = { ...input, AUTH__MODE: mode };
+    assert.equal(loadConfig(settings).auth.mode, mode);
+    for (const key of Object.keys(input).filter(k => !k.startsWith('APP__')))
+      assert.throws(() => loadConfig({ ...settings, [key]: undefined }), new RegExp(key));
+  }
   assert.equal(auth.access, 7200);
   assert.equal(auth.refresh, 604800);
   assert.equal(auth.redis.port, 6379);
@@ -138,4 +152,22 @@ test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
     REDIS__PASSWORD_FILE: 'missing'
   }))
     assert.throws(() => loadConfig({ ...input, [key]: value }), new RegExp(key));
+});
+
+test('开发初始化按模式生成文件，禁用时仅准备数据库密码', t => {
+  for (const mode of ['disabled', 'verify', 'full']) {
+    const cwd = mkdtempSync(tmpdir() + '/setup-');
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    copyFileSync('.env.example', cwd + '/.env.example');
+    const result = spawnSync(process.execPath, [process.cwd() + '/scripts/dev-setup.js'], {
+      cwd,
+      env: { AUTH__MODE: mode },
+      encoding: 'utf8'
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(
+      readdirSync(cwd + '/.secrets').sort(),
+      mode === 'disabled' ? ['postgres'] : ['jwt', 'postgres', 'redis', 'sub']
+    );
+  }
 });

@@ -1,6 +1,10 @@
-import { databaseConfig } from '../src/config.js';
+import { authMode, databaseConfig } from '../src/config.js';
 import { createPool } from '../src/lib/db/index.js';
 import { initializeAdmin } from '../src/api/user/accounts.js';
+if (authMode(process.env) !== 'full') {
+  process.stderr.write('管理员初始化仅允许 AUTH__MODE=full\n');
+  process.exit(1);
+}
 let db;
 try {
   if (process.stdin.isTTY) throw new Error();

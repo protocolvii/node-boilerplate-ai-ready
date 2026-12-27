@@ -7,9 +7,14 @@ const file = '.env.local';
 let source = existsSync(file) ? readFileSync(file, 'utf8') : '';
 const current = parseEnv(source);
 const defaults = parseEnv(readFileSync('.env.example', 'utf8'));
+const mode = process.env.AUTH__MODE ?? current.AUTH__MODE ?? 'full';
+if (!['disabled', 'verify', 'full'].includes(mode)) throw new Error('AUTH__MODE 非法');
+defaults.AUTH__MODE = mode;
 const probes = [];
 try {
   for (const [key, value] of Object.entries(defaults)) {
+    if (key !== 'AUTH__MODE' && mode === 'disabled' && /^(REDIS|AUTH)__/.test(key)) continue;
+    if (mode === 'verify' && key.endsWith('_TTL')) continue;
     const port = ['DB__PORT', 'REDIS__PORT'].includes(key);
     if (current[key] && !(port && process.argv.includes('--reselect'))) continue;
     let setting = value;
@@ -33,6 +38,7 @@ try {
     'AUTH__JWT_KEY_FILE',
     'AUTH__SUB_KEY_FILE'
   ]) {
+    if (mode === 'disabled' && key !== 'DB__PASSWORD_FILE') continue;
     if (parseEnv(source)[key] !== defaults[key]) continue;
     mkdirSync('.secrets', { recursive: true, mode: 0o700 });
     if (!existsSync(defaults[key]))

@@ -37,12 +37,13 @@ export async function restore(db, redis) {
   });
 }
 
-export async function checkBlacklist({ db, redis }, jti) {
+export async function checkBlacklist({ db, redis, auth }, jti) {
   const keys = [ready, key(jti)];
   let state;
   try {
     state = await redis.mGet(keys);
     if (state[0] !== '1') {
+      if (auth?.mode !== 'full') throw new Error();
       await restore(db, redis);
       state = await redis.mGet(keys);
       if (state[0] !== '1') throw new Error();
@@ -73,6 +74,10 @@ export async function revoke(client, redis, rows) {
   } catch {
     throw new AppError(codes.SERVICE_UNAVAILABLE);
   }
+}
+
+export async function requireBlacklist(redis) {
+  if ((await redis.get(ready)) !== '1') throw new AppError(codes.SERVICE_UNAVAILABLE);
 }
 
 export async function ensureBlacklist(db, redis) {
