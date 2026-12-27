@@ -1,75 +1,100 @@
 # Node.js 后端脚手架
 
-使用原生 JavaScript ESM、Fastify 5 和 PostgreSQL 19。内置存活检查、双令牌鉴权和当前用户接口，无需外部契约。
+用 Node.js 22、原生 JavaScript（ESM）和 Fastify 5 开发 HTTP API。数据存入 PostgreSQL，用手写 SQL 查询，用 dbmate 管理迁移。
 
-## 本地启动
+仓库里有两个可以跟着读的例子。公开的 `GET /hello` 展示一个请求怎样经过各层并返回 JSON，无需数据库就能跑。受保护的 `GET /user` 展示怎样校验令牌、按当前身份查库，以及怎样处理用户失效。
 
-复制模板没有 Git 历史时，在项目根目录执行 `git init`，核对原始迁移，按文件暂存干净的模板，检查 `git diff --cached` 排除秘密和本地配置。由负责人确认后手动执行 `git commit -m "建立项目基线"`，禁止自动提交。已有历史沿用 HEAD，或获取可信发布提交并设置 MIGRATIONS_BASE。缺少可读基线时迁移检查失败。
+新接口可以复用请求校验、错误响应和带请求标识的日志。应用构建与端口监听分开，写 HTTP 测试时可以直接注入请求，涉及事务和撤销状态的行为再用真实 PostgreSQL 和 Redis 验证。OpenAPI 契约可选，服务运行时不读取契约。
 
-准备 Node.js 22.23.2、npm、Docker Compose 和[独立安装的 dbmate 2.39.0](docs/database.md)。新建或接手项目时，按 [project-init](.agents/skills/project-init/SKILL.md) 和[项目初始化](docs/development.md#项目初始化)确认 AUTH__MODE、契约和表归属，先把确认的 AUTH__MODE 写入 .env.local，再在根目录执行以下命令。dev:setup 缺省写入 full 只是脚本行为。
+## 先跑通一条请求
+
+准备 Node.js 22.23.2 和 npm。在仓库根目录用 Bash 或 zsh 执行以下命令。选一个没有导出 `DB__*`、`REDIS__*` 或 `AUTH__*` 变量的终端，`npm start` 不会自动加载 `.env.local`。
 
 ```sh
 npm ci
+APP__HOST=127.0.0.1 APP__PORT=3000 npm start
+```
+
+另开终端发请求。
+
+```sh
+curl -i http://127.0.0.1:3000/hello
+```
+
+应看到 HTTP 200、响应头 `X-Request-Id` 和响应体 `{"msg":"hello world"}`。此时 `/health/live` 返回 200，说明进程能响应。这个例子没配数据库，也没启用鉴权，所以 `/health/ready` 返回 503，符合预期。
+
+在启动服务的终端按 Ctrl+C 退出，释放 3000 端口。
+
+## 配置本地开发环境
+
+需要读写数据或调试登录时，再准备 Git、本机 Docker 和 Compose，以及[独立安装的 dbmate 2.39.0](docs/database.md#本地工具)。下文假设已运行 `npm ci`。如果复制模板时没有保留 Git 历史，先按[项目初始化](docs/development.md#项目初始化)建立可信的迁移基线。
+
+### 先确认项目怎么用
+
+新建或接手项目时，和负责人核对以下三项，把选择和理由记入 [DECISIONS.md](DECISIONS.md)。已有项目先核对现有配置，遇到冲突先确认，保留原值。
+
+1. **哪些表由本服务维护？** [当前配置](db/ownership.js)是独立库模式。共用数据库时，迁移前先按[数据库约定](docs/database.md)声明自有表、外部依赖和基线，只迁移自有表。
+2. **谁维护接口契约？** 运行 `npm run contract:inspect` 查看现状。本仓目前未接入契约。最迟在首个正式业务接口开发前确认归属，在项目 README 写明维护者和文档入口。
+3. **谁负责登录？** 按下表选择 `AUTH__MODE`。鉴权模式与表归属、契约归属分别决定。
+
+| 模式       | 适用场景             | 服务行为                                                               |
+| ---------- | -------------------- | ---------------------------------------------------------------------- |
+| `disabled` | 不需要登录           | 不加载鉴权密钥，不连接 Redis                                           |
+| `verify`   | 由其他服务签发令牌   | 校验令牌及撤销状态，不注册会话和用户接口                               |
+| `full`     | 本服务管理账号和会话 | 提供登录、刷新、退出、查询当前用户和修改密码，使用 PostgreSQL 和 Redis |
+
+### 启动开发服务
+
+以下流程适用于独立本地开发库。先在根目录新建或编辑 `.env.local`，写入已确认的模式，例如无需登录时写一行 `AUTH__MODE=disabled`。省略模式时 `dev:setup` 会默认写入 `full`。同名环境变量优先于文件，配置项见 [.env.example](.env.example) 和[配置说明](docs/configuration.md)。
+
+```sh
 npm run dev:setup
 npm run deps:up
 npm run db:migrate
 npm run dev
 ```
 
-full 的依赖包括 PostgreSQL 和 auth profile 的 Redis 8.12.2。首次使用请按[鉴权说明](docs/authentication.md)通过标准输入执行 `npm run admin:init -- <用户名>`。升级已有工作区需重新运行 dev:setup 补齐密钥文件配置。
+- `dev:setup` 补齐本地配置，为缺失的数据库和 Redis 端口按需选取空闲端口，并在默认路径生成缺失的凭据。不要提交 `.env.local` 或 `.secrets/`。
+- `deps:up` 启动 PostgreSQL 19，启用鉴权时还会启动 Redis。**若选择 `verify`**，需按[鉴权说明](docs/authentication.md)配置签发方的两把密钥并连接同一 Redis。单独生成的本地密钥和空 Redis 无法验证已有会话。
+- `db:migrate` 应用迁移。`dev` 加载 `.env.local` 并监听源码变化。首次使用 `full` 时，另开终端按[管理员初始化步骤](docs/authentication.md#full-初始化)通过标准输入传入密码。没有默认密码。
 
-外挂服务先配置[表归属和外部基线](docs/database.md)，再在 .env.local 设置 `AUTH__MODE=verify`，使用签发服务的密钥和 Redis。无需令牌时设 `AUTH__MODE=disabled`。这两档都不初始化管理员。归属和鉴权可独立选择。
+使用默认地址时，执行 `curl -i http://127.0.0.1:3000/health/ready`。依赖就绪后应返回 HTTP 200 和 `{"status":"ok"}`。若仍是 503，先用 `npm run db:status` 核对迁移，启用鉴权时再检查 Redis 和撤销状态。
 
-开发模式显式加载 `.env.local` 并监听源码变化。另开终端执行 `curl http://127.0.0.1:3000/health/live`，预期 HTTP 200 和 `{"status":"ok"}`。按 Ctrl+C 关闭服务，再用 `npm run deps:down` 停止依赖并保留数据。
+按 Ctrl+C 关闭服务。若开发依赖仅供自己使用，执行 `npm run deps:down` 停止容器并保留数据卷。
 
-只验证存活时可省略全部 DB__、REDIS__ 和 AUTH__ 配置，执行 `APP__HOST=127.0.0.1 APP__PORT=3000 npm start`。地址和端口必填，端口范围为 1–65535，仅测试环境允许 0。配置清单见 [.env.example](.env.example)。
+## 从一个请求找到要改的代码
 
-## 数据库
+[进程入口](src/server.js)负责连接依赖、监听和退出。[应用构建](src/app.js)装配校验、错误处理和路由。[路由总入口](src/routes/index.js)逐个注册业务域，不扫描目录。
 
-用 `npm run db:new -- <小写名称>` 新建迁移，编写 SQL 后运行 `npm run db:migrate`。用 `npm run db:status` 查看状态，`npm run db:dump` 显式导出，`npm run check:migrations` 校验版本和文件。回退、端口冲突处理及测试保护见[数据库约定](docs/database.md)。
+以 `full` 模式的 `GET /user` 为例，沿着下表可以从路径找到 SQL。
 
-## 验证
+| 要改什么                 | 去哪里看                                    | 当前用户示例                                        |
+| ------------------------ | ------------------------------------------- | --------------------------------------------------- |
+| 方法、路径、操作名和权限 | [src/routes/user.js](src/routes/user.js)    | 将 `GET /user` 绑定到 `current`，声明 `ROLE_MEMBER` |
+| 输入和响应字段           | [schemas.js](src/api/user/schemas.js)       | 请求用本地 Schema 校验，响应声明用于测试和契约对照  |
+| 身份、参数和 HTTP 输出   | [controller.js](src/api/user/controller.js) | 首行鉴权，从身份中取得用户 ID                       |
+| 业务规则和事务           | [service.js](src/api/user/service.js)       | 查询不到有效用户时返回未授权错误                    |
+| SQL 和查询结果           | [model.js](src/api/user/model.js)           | `profile` 按 ID 查询用户资料                        |
 
-- `npm run check` 检查代码、格式、文档、模块结构、错误码、迁移与契约，`npm run format` 写入格式修正。
-- `npm test` 运行全部快速测试，也可分别运行 `npm run test:unit` 和 `npm run test:http`。
-- `npm run test:coverage` 检查覆盖率门槛和源文件清单。
-- `npm run test:integration` 串行运行真实 PostgreSQL 与 Redis 测试，`npm run test:db:reset` 迁移并清理测试业务数据。两者独立启动测试依赖，无需开发环境文件。
-- `npm run verify` 包含静态检查、快速测试、覆盖率和集成测试。CI 准备 Git 历史、Docker 和 dbmate，获取上次发布和合入前目标分支的提交对象。MIGRATIONS_BASE 指向上次发布提交，用于保护已发布迁移。CONTRACT_BASE 指向合入前目标分支提交，防止只读契约角色、来源或同提交快照锁漂移。示例为 `npm ci && CI=1 MIGRATIONS_BASE="$LAST_RELEASE" CONTRACT_BASE="$TARGET_SHA" npm run verify`。首次发布可省略 MIGRATIONS_BASE。CI 模式会清除专用测试卷。
+新增接口时优先扩展已有域。新域按[模块示例](docs/templates/module.md)建立一个 `src/routes/<域>.js` 和对应的 `src/api/<域>/`，在总入口的 `full` 分支外注册普通业务路由。显式声明 `operationId` 和 `scope`。不要复制 [hello 路由](src/routes/hello.js)的 `contract: false` 示例豁免。
 
-## 请求校验与错误
+受保护的 controller 首行鉴权，只把所需上下文和参数交给 service。跨域调用公开 service。具体边界见[分层与注册](docs/architecture.md)和[接口规范](docs/api-conventions.md)。
 
-请求按本地 JSON Schema 2020-12 严格校验，失败仅返回 `{errcode, errmsg}`。见[校验约定](docs/validation.md)与[示例域](test/fixtures/sample/schemas.js)。`npm run error-codes:check` 核对系统码及[项目错误码](docs/error-codes.md)，项目码修改后使用 `npm run error-codes:generate` 同步常量和文档。只读检查已包含在 `npm run check` 中。
+## 改完怎样验证
 
-## 日志
+| 命令                       | 检查范围                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `npm test`                 | 快速单元和 HTTP 测试，可从 [hello 测试](test/http/hello.test.js)看怎样注入请求            |
+| `npm run check`            | 文档、模块结构、代码、格式、错误码、迁移和契约静态检查                                    |
+| `npm run test:integration` | 在专用测试环境串行验证真实 PostgreSQL 和 Redis，无需开发环境文件                          |
+| `npm run verify`           | 提交前依次运行静态检查、快速测试、覆盖率检查和集成测试，需要本机 Docker Compose 和 dbmate |
 
-用 `curl -i http://127.0.0.1:3000/health/live` 查看 X-Request-Id。默认开发日志见 `logs/development/worker-0/current.log`。[日志约定](docs/logging.md)说明查看、清理与部署隔离。用 `npm run test:smoke` 验证请求终态、滚动与退出刷新。
+新增接口时覆盖成功、失败和数据副作用，参考[测试指南](docs/testing.md)。契约变更另跑 `npm run test:contract`。未接入时只检查内部规范，草稿仅做预检，两者均不能作为正式契约验收结果。
 
-## 项目初始化与契约归属
+## 按任务继续读
 
-脚手架出厂无契约。初始化时选定整仓归属，最迟在首个正式业务接口开发前写入 [DECISIONS.md](DECISIONS.md)，并在项目 README 标明维护者和文档入口。接入时由 contracts/CONTRACT.yaml 声明角色、来源和版本，无需环境开关。
-
-- **origin** 由本仓维护契约，手写 OpenAPI 并交付接口文档。
-- **upstream** 由其他仓库维护契约，本仓同步指定版本的只读快照。
-- **无契约** 按已确认需求和内部接口规范开发，不创建角色声明。
-
-与配套前端脚手架协作时，团队默认由前端维护契约、后端采用 upstream；独立后端项目通常采用 origin。
-
-### 如何开始有 OpenAPI 的项目
-
-1. 安装依赖后运行 `npm run contract:inspect`。选择 origin 时，在未接入的项目运行 `npm run contract:init`，从[内置草稿](test/fixtures/origin/)起步。已有项目码保留，已有声明或草稿目录会阻止初始化。
-2. 在 CONTRACT.yaml 填写实际 source，使 version 与 OpenAPI 的 info.version 一致。先手写新操作、规则和验收例子，再实现并补测。工具不会从路由导出 OpenAPI。选择 upstream 时跳过初始化，按[同步流程](docs/contract-development.md)接收指定提交。
-3. 运行 `npm run contract:inspect`、`npm run contract:check` 和 `npm run test:contract`。草稿仅预检。交付[契约目录](contracts/README.md)和对应版本，标明冻结范围。
-
-开发工具支持 YAML 1.2 Core Schema 的单文档契约，限字符串键和 JSON 兼容数据，兼容原有 JSON 写法。生产运行时无需 YAML 依赖。
-
-`npm run contract:inspect` 查看角色和操作差异，`npm run contract:check` 做静态对照，`npm run test:contract` 在接入后运行真实业务验收。未接入时只检查内部规范。`npm run verify` 在两种情况下都运行 HTTP 和真实集成测试。见[契约开发](docs/contract-development.md)。
-
-## 开始开发
-
-先看[开发约定](AGENTS.md)和[配置清单](docs/configuration.md)。按[开发指南](docs/development.md)从[当前用户示例](docs/templates/module.md)追踪一个完整请求，再按[分层与命名](docs/architecture.md)、[接口协议](docs/api-conventions.md)扩展目标域。验证范围见[测试指南](docs/testing.md)。
-
-用 `npm run check:docs` 检查文档引用、命令、模块结构和[五个项目 Skill](docs/skills.md)。交接时查看[实现记录](docs/impl/)、[未决事项](docs/decisions/OPEN.md)和[开发记录](docs/devlog/)。
-
-## 部署验收
-
-CI 在 verify 后运行 `npm run test:smoke` 和 `npm run test:smoke:image`。后者独立构建临时镜像，在专用 Compose 项目中运行真实双 worker 集群并清理。发布用 `npm run docker:build` 生成提交标签。按[部署手册](docs/deployment.md)先迁移再启动，使用 /health/live 检查存活，使用 /health/ready 决定是否切流。
+- **接手已有工作**：先看[开发约定](AGENTS.md)和[开发指南](docs/development.md)，再查[未决事项](docs/decisions/OPEN.md)、[实现记录](docs/impl/)和[最近的开发记录](docs/devlog/)。[项目技能](docs/skills.md)列出了常用任务的操作步骤。
+- **改字段或错误响应**：看[请求校验](docs/validation.md)和[项目错误码](docs/error-codes.md)。修改项目码后运行 `npm run error-codes:generate`。
+- **改表**：先核对[迁移模板](docs/templates/migration.md)，用 `npm run db:new -- <小写名称>` 新建迁移。不要手改已发布迁移或 [schema.sql](db/schema.sql)。
+- **接入 OpenAPI**：本仓维护时用 `npm run contract:init` 创建 `origin` 草稿。外部维护时按[契约开发流程](docs/contract-development.md)同步指定提交的 `upstream` 只读快照。角色和状态见[契约目录](contracts/README.md)。
+- **排查请求或发布**：用响应头里的请求标识查[日志](docs/logging.md)。按[部署手册](docs/deployment.md)执行进程和镜像冒烟测试，先迁移再启动，用就绪探针决定何时切流。
