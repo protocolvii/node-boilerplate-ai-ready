@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { ownership } from '../../scripts/ownership.js';
 import test, { after, beforeEach } from 'node:test';
 import { createTestDatabase, resetDatabase } from '../helpers/database.js';
 import { checkDatabase, isUniqueViolation, transaction } from '../../src/lib/db/index.js';
@@ -38,10 +40,25 @@ test('事务提交后可见并释放唯一连接', async () => {
 test('下一用例清空夹具并重置序列，保留迁移记录', async () => {
   assert.deepEqual(await rows(), []);
   assert.equal(await insert(pool, 'second'), 1);
-  const result = await pool.query(
-    "SELECT version FROM public.schema_migrations WHERE version='20261226182323'"
-  );
-  assert.equal(result.rowCount, 1);
+  if (ownership.shared) {
+    const versions = readdirSync(ownership.dir)
+      .filter(file => file.endsWith('.sql'))
+      .map(file => file.slice(0, 14))
+      .sort();
+    const exists = (await pool.query('SELECT to_regclass($1) AS id', [ownership.table])).rows[0].id;
+    const recorded = exists
+      ? (await pool.query('SELECT version FROM ' + ownership.table + ' ORDER BY version')).rows
+      : [];
+    assert.deepEqual(
+      recorded,
+      versions.map(version => ({ version }))
+    );
+  } else {
+    const result = await pool.query(
+      "SELECT version FROM public.schema_migrations WHERE version='20261226182323'"
+    );
+    assert.equal(result.rowCount, 1);
+  }
 });
 
 test('真实唯一冲突使整笔事务回滚并释放连接', async () => {
