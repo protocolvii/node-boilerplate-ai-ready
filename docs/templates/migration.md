@@ -4,21 +4,21 @@
 
 ```sql
 -- migrate:up
-CREATE TABLE app.notes (
-  id integer GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_notes PRIMARY KEY,
+CREATE TABLE app.note (
+  id integer GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_note PRIMARY KEY,
   uuid uuid NOT NULL DEFAULT gen_random_uuid(),
-  title text NOT NULL CONSTRAINT ck_notes_title CHECK (length(title) BETWEEN 1 AND 200),
-  is_del smallint NOT NULL DEFAULT 0 CONSTRAINT ck_notes_del CHECK (is_del IN (0,1)),
+  title text NOT NULL CONSTRAINT ck_note_title CHECK (length(title) BETWEEN 1 AND 200),
+  is_del smallint NOT NULL DEFAULT 0 CONSTRAINT ck_note_del CHECK (is_del IN (0,1)),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX uk_notes_uuid ON app.notes(uuid) WHERE is_del = 0;
-COMMENT ON TABLE app.notes IS '笔记';
-COMMENT ON COLUMN app.notes.title IS '标题，最多 200 个字符';
-COMMENT ON COLUMN app.notes.is_del IS '0 正常，1 已删除';
+CREATE UNIQUE INDEX uk_note_uuid ON app.note(uuid) WHERE is_del = 0;
+COMMENT ON TABLE app.note IS '笔记';
+COMMENT ON COLUMN app.note.title IS '标题，最多 200 个字符';
+COMMENT ON COLUMN app.note.is_del IS '0 正常，1 已删除';
 
 -- migrate:down
-DROP TABLE app.notes;
+DROP TABLE app.note;
 ```
 
 删除表会丢数据，示例回退只适合已确认可销毁的空表。改非空列时先允许旧写入，分批回填，核对空值与重复项，旧写入退出后再收紧约束。数据修正写明筛选条件、预计行数、重试效果与恢复来源。

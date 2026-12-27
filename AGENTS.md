@@ -26,7 +26,7 @@
 - 一个域一个路由文件，显式注册 operationId 和 scope，不扫描目录。routes → controller → service → model。controller 不写 SQL，service 不接收完整请求，model 不处理 HTTP。跨域只调公开 service（含 [accounts](src/api/user/accounts.js)）。
 - 受保护 controller 首行鉴权，不绕过黑名单。请求用本地 Schema，不隐式转换 JSON body。响应 Schema 仅供测试和契约对照。扩展格式和注解逐项登记并测正反例。
 - 系统码与业务码分开。项目码修改后运行 `npm run error-codes:generate`。整仓一个契约角色，不手改 upstream 或自动冻结。契约 YAML 统一用[解析器](scripts/contract/parse.js)，遵守文档的类型和资源限制。
-- 不手改已发布迁移和 [schema.sql](db/schema.sql)。新增业务表同步清表清单，禁在开发库执行测试清表。
+- 不手改已发布迁移和 [schema.sql](db/schema.sql)。新增业务表同步清表清单，禁在开发库执行测试清表。表名按[数据库约定](docs/database.md)：单数、同领域以领域名开头，外键列用 <表名>_id。
 - 只有入口监听和处理进程信号。新增配置同步清单和测试。禁止提交秘密、本地环境文件或内部地址。日志只用固定消息和选定字段，不记凭据和完整请求体，异常统一记录一次。
 - 测试实例由创建者关闭，文件测试用临时目录。独立准备验收数据并断言副作用。禁止删测、跳过、自动更新快照或降低门槛过关。
 

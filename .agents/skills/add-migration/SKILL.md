@@ -12,7 +12,7 @@ description: 建表、改表、调整索引或约束、版本化数据修正时�
 ## 执行步骤
 
 1. 按[迁移工作单](../../../docs/templates/migration.md)用 `npm run db:new -- create_notes` 创建 dbmate 新迁移，替换示例名称。保留已发布文件。
-2. 遵循建表规则，检查回填、约束生效顺序和锁。同步[测试清表清单](../../../test/helpers/database.js)、fixture 和兼容用例。
+2. 遵循建表规则（表名单数、同领域以领域名开头、外键列 `<表名>_id`），检查回填、约束生效顺序和锁。同步[测试清表清单](../../../test/helpers/database.js)、fixture 和兼容用例。
 3. 对已确认开发实例执行 `npm run db:migrate` 和 `npm run db:status`，核对自动导出的结构差异。需要重导时用 `npm run db:dump`。
 
 ## 验证
