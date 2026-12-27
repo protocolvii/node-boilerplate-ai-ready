@@ -14,7 +14,9 @@ npm run db:migrate
 npm run dev
 ```
 
-开发依赖包括 PostgreSQL 和 auth profile 的 Redis 8.12.2。首次使用请按[鉴权说明](docs/authentication.md)通过标准输入执行 `npm run admin:init -- <用户名>`。升级已有工作区需重新运行 dev:setup 补齐密钥文件配置。
+默认开发模式 full 的依赖包括 PostgreSQL 和 auth profile 的 Redis 8.12.2。首次使用请按[鉴权说明](docs/authentication.md)通过标准输入执行 `npm run admin:init -- <用户名>`。升级已有工作区需重新运行 dev:setup 补齐密钥文件配置。
+
+外挂服务先配置[表归属和外部基线](docs/database.md)，再在 .env.local 设置 `AUTH__MODE=verify`，使用签发服务的密钥和 Redis。无需令牌时设 `AUTH__MODE=disabled`。这两档都不初始化管理员。归属和鉴权可独立选择。
 
 开发模式显式加载 `.env.local` 并监听源码变化。另开终端执行 `curl http://127.0.0.1:3000/health/live`，预期 HTTP 200 和 `{"status":"ok"}`。按 Ctrl+C 关闭服务，再用 `npm run deps:down` 停止依赖并保留数据。
 

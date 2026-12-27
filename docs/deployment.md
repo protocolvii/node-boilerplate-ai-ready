@@ -18,6 +18,8 @@
 
 按[清单](../.env.example)准备部署环境变量文件，由编排生成到仓库外。设置 APP__HOST=0.0.0.0、APP__PORT=3000、NODE_ENV=production（测试用 test）、LOG__DIR=/app/logs。填写 DB__HOST、DB__PORT、DB__NAME、DB__USER 和 DB__POOL_MAX。完整模板还要设置 REDIS__HOST 和 REDIS__PORT。将 DB__PASSWORD_FILE、REDIS__PASSWORD_FILE、AUTH__JWT_KEY_FILE、AUTH__SUB_KEY_FILE 分别指向 /run/secrets 下四个独立的只读文件，内容要求见[配置](configuration.md)。确保 UID 1000 可读。Redis 使用独立实例和 noeviction，遵循[撤销规则](authentication.md)。
 
+外挂只校验令牌时显式注入 `AUTH__MODE=verify`，与 full 共享密钥和撤销缓存，先确认 full 已发布就绪标记。verify 无需黑名单表权限。禁用时设 disabled 并省略 Redis 和两把密钥。
+
 以下命令假设 RUNTIME_ENV 和 SECRET_DIR 指向绝对路径，服务能从容器网络访问依赖。每副本使用独立日志卷。
 
 ```sh
@@ -34,7 +36,7 @@ curl -fi http://127.0.0.1:3000/health/ready
 
 ## 探针、退出与日志
 
-两个 GET 探针成功均返回 200 和 `{"status":"ok"}`，成功失败均带 X-Request-Id。live 仅检查 HTTP。ready 在 1 秒内检查 PostgreSQL，启用鉴权时检查 Redis 黑名单标记，丢失时触发恢复。缺少数据库、超时、依赖故障或正在退出时返回 503 和 `{"errcode":400013,"errmsg":"服务暂不可用"}`。监听关闭后新连接会失败。仅启动最小应用时只能通过 live。
+两个 GET 探针成功均返回 200 和 `{"status":"ok"}`，成功失败均带 X-Request-Id。live 仅检查 HTTP。ready 在 1 秒内检查 PostgreSQL，启用鉴权时检查 Redis 黑名单标记，丢失时仅 full 触发恢复，verify 返回 503。缺少数据库、超时、依赖故障或正在退出时返回 503 和 `{"errcode":400013,"errmsg":"服务暂不可用"}`。监听关闭后新连接会失败。仅启动最小应用时只能通过 live。
 
 用 `docker stop -t 30 backend-1` 停止。PM2 接收 SIGTERM 或 SIGINT，向 worker 发 SIGINT。worker 标记不可就绪，停止接收新请求，等待在途请求完成，由 Fastify 关闭钩子释放连接，刷新日志后退出。APP__SHUTDOWN_TIMEOUT 默认 10000 毫秒，镜像上限 12000，PM2 kill_timeout 为 15000，编排宽限期建议至少 30 秒，大集群按实测增加。正常 worker 和容器均返回 0。超时 worker 返回 1，PM2 7.1.4 在主动停止时仍可返回 0。告警需检查 stderr 中的关闭超时、worker 退出码和各 worker 的关闭日志。
 

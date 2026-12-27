@@ -17,7 +17,7 @@ dbmate --version
 
 `npm run dev:setup` 按 .env.example 补齐 .env.local，用回环 bind 探测并保留 PostgreSQL 和 Redis 的端口配置。已有非空项和凭证保留。首次生成的随机开发密码位于 .secrets/postgres，配置中只写路径。自定义路径需自行提供非空文件。已有数据卷不会因更换文件而自动修改密码。勿提交本地配置或凭证。
 
-`npm run deps:up` 等待 PostgreSQL 健康检查。同时启用 auth profile 并等待 Redis 健康检查。开发项目名取仓库目录名（compose 默认），同机多个副本各有独立项目名、容器和卷，互不串用；重命名目录或移动位置后按新名字重新 `dev:setup`，旧卷需手动清理。端口冲突时先检查占用者，确认要换端口再依次执行 `npm run deps:down`、`npm run dev:setup -- --reselect`、`npm run deps:up`。同名环境变量优先于 .env.local，请避免残留的导出值。
+`npm run deps:up` 等待 PostgreSQL 健康检查。启用鉴权时同时启用 auth profile 并等待 Redis 健康检查。开发项目名取仓库目录名（compose 默认），同机多个副本各有独立项目名、容器和卷，互不串用；重命名目录或移动位置后按新名字重新 `dev:setup`，旧卷需手动清理。端口冲突时先检查占用者，确认要换端口再依次执行 `npm run deps:down`、`npm run dev:setup -- --reselect`、`npm run deps:up`。同名环境变量优先于 .env.local，请避免残留的导出值。
 
 一旦设置任一 DB__ 项，必须提供主机、端口、库名、用户名及密码文件。池上限默认 10，允许 1–1000。入口创建池并注册关闭钩子，注入 app.db。测试自行创建的池由创建者 end。连接按需建立。checkDatabase 执行 SELECT 1，HTTP 就绪检查留到 M8。
 
@@ -58,9 +58,11 @@ export const externalBaseline = ['db/external/accounts.sql'];
 
 ## 测试实例
 
-只通过 `npm run test:integration` 或 `npm run test:db:reset` 进入。测试项目名为 node-ai-backend-test-<仓库目录名>，只加载 compose.test.yaml；同机多个副本各有独立容器、卷和锁，互不串用。固定公开测试凭证仅限此容器。脚本移除外部 DATABASE_URL、PG 和开发 DB__ 变量，按实际回环映射组装连接。禁止外部指定测试端口或 URL。迁移前核验实际数据库、登录用户和当前角色。测试迁移强制 --no-dump-schema，结构对照使用临时目录。独立空库验证初始迁移的应用、回退、重新应用，再重复迁移并核对状态。
+只通过 `npm run test:integration` 或 `npm run test:db:reset` 进入。独立测试项目名为 node-ai-backend-test-<仓库目录名>，只加载 compose.test.yaml；同机多个副本各有独立容器、卷和锁，互不串用。固定公开测试凭证仅限此容器。脚本移除外部 DATABASE_URL、PG 和开发 DB__ 变量，按实际回环映射组装连接。禁止外部指定测试端口或 URL。迁移前核验实际数据库、登录用户和当前角色。测试迁移强制 --no-dump-schema，结构对照使用临时目录。独立空库验证初始迁移的应用、回退、重新应用，再重复迁移并核对状态。
 
-文件按 --test-concurrency=1 运行，文件内也保持串行。每例 beforeEach 调用 resetDatabase，同一事务内重新验明身份并按固定清单 TRUNCATE … RESTART IDENTITY。禁止 CASCADE，保留 schema_migrations 和基础字典。业务清单含 users、authorizations、authorizations_blacklist 和 authorizations_logs。后两张为只追加审计表，使用 bigint 主键与创建时间。测试 Redis 使用独立容器和动态回环端口，关闭持久化。动态端口在容器重启后会变，测试连 Redis 一律用 test/helpers/database.js 的 testRedisPort() 现查，不读缓存的环境变量。新增业务表必须同步更新清单。
+文件按 --test-concurrency=1 运行，文件内也保持串行。每例 beforeEach 调用 resetDatabase，同一事务内重新验明身份并用一条 `TRUNCATE ONLY …, ONLY … RESTART IDENTITY` 清表。共享模式只清 owned 和 external 指定的测试副本，引用方在前。逐表 ONLY 排除未声明的继承子表，分区不受支持。禁止 CASCADE，未列入的表引用目标时整笔失败。保留各服务迁移记录、基线标记和未声明表。独立模式固定清单含 users、authorizations、authorizations_blacklist 和 authorizations_logs。后两张为只追加审计表，使用 bigint 主键与创建时间。测试 Redis 使用独立容器和动态回环端口，关闭持久化。动态端口在容器重启后会变，测试连 Redis 一律用 test/helpers/database.js 的 testRedisPort() 现查，不读缓存的环境变量。独立模式新增业务表必须同步更新固定清单。
+
+共享测试使用 node-ai-backend-shared-test-<仓库目录名>，每次重建并销毁专用测试卷，包括重置命令。必须能从空库准备全部外部依赖。预检后用容器 pg_dump 比对迁移前后外部结构与数据，再校验自有表名单和已提交快照。清表发生在比对之后。
 
 本地退出删除容器和网络，保留独立测试卷。设置 CI=1 会在前后销毁测试卷。每个用户按项目名建 ~/.node-ai-backend-test-<仓库目录名>.lock 目录跨工作树互斥，不同仓库副本可并行。同一 Docker 引擎不要跨用户并行运行。强制终止后，确认无在途任务才可用 rmdir 移除遗留空锁目录。
 
