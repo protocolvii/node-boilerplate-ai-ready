@@ -16,7 +16,14 @@
 
 ## 注入配置与运行
 
-按[清单](../.env.example)准备部署环境变量文件，由编排生成到仓库外。设置 APP__HOST=0.0.0.0、APP__PORT=3000、NODE_ENV=production（测试用 test）、LOG__DIR=/app/logs。填写 DB__HOST、DB__PORT、DB__NAME、DB__USER 和 DB__POOL_MAX。完整模板还要设置 REDIS__HOST 和 REDIS__PORT。将 DB__PASSWORD_FILE、REDIS__PASSWORD_FILE、AUTH__JWT_KEY_FILE、AUTH__SUB_KEY_FILE 分别指向 /run/secrets 下四个独立的只读文件，内容要求见[配置](configuration.md)。确保 UID 1000 可读。Redis 使用独立实例和 noeviction，遵循[撤销规则](authentication.md)。
+按[清单](../.env.example)准备部署环境变量文件，由编排生成到仓库外。设置 APP__HOST=0.0.0.0、APP__PORT=3000、NODE_ENV=production（测试用 test）、LOG__DIR=/app/logs。填写 DB__HOST、DB__PORT、DB__NAME、DB__USER 和 DB__POOL_MAX。完整模板还要设置 REDIS__HOST 和 REDIS__PORT。将 DB__PASSWORD_FILE、REDIS__PASSWORD_FILE、AUTH__JWT_KEY_FILE、AUTH__SUB_KEY_FILE 分别指向 /run/secrets 下四个独立的只读文件，内容要求见[配置](configuration.md)。确保 UID 1000 可读。Redis 可使用独立或共享实例，遵循[撤销规则](authentication.md)。
+
+接入现成 Redis 前逐项检查。
+
+- 只支持具有单机语义的直连端点，不支持 Redis Cluster 或代理。客户端没有 Cluster 路由。确认目标库存在、时间同步，Redis 5 省略用户名，Redis 6+ 可配置 ACL。
+- 运维侧确认 `maxmemory-policy` 必须为 `noeviction`，监控容量与写入失败。就绪标记仍在时，淘汰撤销键会放行旧令牌。禁止部分清键、回灌旧快照和公网暴露。
+- 同一登录体系的 full 和 verify 必须使用相同地址、逻辑库、键前缀、JWT 和 SUB 密钥。确认认证及选库权限，verify 需要 GET、MGET，full 还需 EVAL、SET、PEXPIREAT、MULTI 和 EXEC。按[前缀切换步骤](authentication.md)协调变更。
+- 主从切换可能丢失最近的撤销，即使就绪标记还在也有风险。暂停受保护流量，确认主节点稳定，重启 full 从数据库恢复并核对近期撤销后再放流。
 
 外挂只校验令牌时显式注入 `AUTH__MODE=verify`，与 full 共享密钥和撤销缓存，先确认 full 已发布就绪标记。verify 无需黑名单表权限。禁用时设 disabled 并省略 Redis 和两把密钥。
 

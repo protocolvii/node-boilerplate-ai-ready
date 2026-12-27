@@ -45,7 +45,7 @@ verify 不注册会话和用户路由，不读写黑名单表。启动、请求�
 - AUTH__ACCESS_TTL 默认 7200 秒，AUTH__REFRESH_TTL 默认 604800 秒。每次登录建立独立会话，库中只存令牌标识和到期时间。登录验密后锁定用户行并复核 PHC，刷新、注销、改密使用相同锁顺序。
 - 刷新会同时替换两枚令牌。条件更新校验员工、会话、旧 refresh jti、状态和有效期。仅更新成功者撤销旧 access。客户端应一次保存两枚新令牌。
 - 注销只撤销当前会话。改密在同一事务内更新 PHC 并撤销该员工全部会话。撤销记录只追加，Redis 使用原 exp 作为绝对过期时间。各主机需要时钟同步。
-- 专用 Redis 使用 REDIS__HOST 和 REDIS__PORT。开发 auth profile 只映射回环端口。dev:setup 生成独立的 REDIS__PASSWORD_FILE，内容为 64 位小写十六进制。使用 noeviction，禁用 RDB 与 AOF，禁止部分清键、恢复旧快照或开放公网访问。普通检查一次 MGET 读取就绪标记和撤销键。full 服务启动及标记丢失时，从 PostgreSQL 重建未过期键，脚本最后发布标记。恢复持有事务级独占咨询锁，撤销写入持有同编号共享锁。
+- Redis 使用 REDIS__HOST 和 REDIS__PORT。开发 auth profile 只映射回环端口。dev:setup 生成独立的 REDIS__PASSWORD_FILE，内容为 64 位小写十六进制。开发编排使用 noeviction，禁用 RDB 与 AOF，禁止部分清键、恢复旧快照或开放公网访问。普通检查一次 MGET 读取就绪标记和撤销键。full 服务启动及标记丢失时，从 PostgreSQL 重建未过期键，脚本最后发布标记。恢复持有事务级独占咨询锁，撤销写入持有同编号共享锁。
 - 先写入数据库事务内的审计，再写 Redis，最后提交。审计失败不更新缓存，Redis 失败回滚数据库。若缓存已写入而提交结果未知，保留拒绝直到到期，避免误放行。此时可能需要重新登录。恢复依据已提交的审计记录。审计表按事件追加，容量规划需考虑历史增长与启动时有效记录数。
 
 ## 密码互验
@@ -53,3 +53,19 @@ verify 不注册会话和用户路由，不读写黑名单表。启动、请求�
 选用 @node-rs/argon2 2.2.2。M0 在 Darwin arm64 实测 argon2 0.45.3 在 Node 22.13.0 导入时崩溃，所选库在 22.13.0 与 22.23.2 均可加载并完成验证。新写入使用 Argon2id v19，m=65536 KiB、t=3、p=1，随机盐和 32 字节摘要。单列 password_hash 保存完整 PHC，验证参数从该串读取。每个并行散列约需 64 MiB 工作内存，部署时按进程和并发量预留。
 
 test/fixtures/password.json 含共享固定向量及 Python argon2-cffi 随机盐 t=4 样本。用 `node --test test/unit/auth.test.js` 验证原文、修改一个字符和随机盐。反向互验可将 hashPassword 输出和同一原文交给 Python PasswordHasher.verify。真实依赖测试用 `CI=1 npm run test:integration`，会清除专用测试卷。
+
+## 共享 Redis 与版本验证
+
+使用 RESP2，支持 Redis 5.x、6.x、7.x 和默认测试版本 8.12.2 的单机语义端点。撤销在 MULTI/EXEC 内依次执行 SET 和 PEXPIREAT，恢复在同一个 Lua 脚本内执行这两条命令。已到期的撤销仍写审计，跳过缓存写入。
+
+前缀按登录体系分配。同一签发方的 full 和 verify 共用地址、逻辑库、前缀和两把密钥，不同登录体系分配不同前缀并隔离密钥与审计数据。默认键为 `auth:ready` 和 `auth:revoked:<jti>`。设 `REDIS__KEY_PREFIX=org:prod` 后使用 `org:prod:auth:ready` 和 `org:prod:auth:revoked:<jti>`。前缀只隔离键名，不能代替访问控制。
+
+切换无需迁移数据库或重签令牌。旧标记和撤销键对新配置失效，旧键不会自动清除。协调所有实例暂停流量，等待在途撤销提交，用新前缀启动 full 从审计表恢复，确认就绪后再切换 verify 并恢复流量。混用新旧前缀可能漏掉撤销。
+
+准备好 Docker 和 dbmate 后，在仓库根目录串行执行以下命令。测试使用专用编排，省略 TEST_REDIS_IMAGE 时默认使用 redis:8.12.2。
+
+```sh
+for tag in 5.0.14 6.0.20 6.2.16 7.2.5; do
+  TEST_REDIS_IMAGE=mirror.gcr.io/library/redis:$tag node scripts/test-db.js auth || exit 1
+done
+```
