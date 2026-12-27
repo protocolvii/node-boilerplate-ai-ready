@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +11,21 @@ export async function prepareLocal(pool, policy = ownership, root = '.') {
   const db = pool.options;
   if (db.host !== '127.0.0.1' || process.env.NODE_ENV === 'production')
     throw new Error('仅允许本地基线');
+  const compose =
+    process.env.NODE_ENV === 'test'
+      ? [
+          '-p',
+          process.env.TEST_COMPOSE_PROJECT,
+          '--env-file',
+          '/dev/null',
+          '-f',
+          'compose.test.yaml'
+        ]
+      : ['--env-file', '.env.local', '-f', 'compose.yaml'];
+  const address = execFileSync('docker', ['compose', ...compose, 'port', 'postgres', '5432'], {
+    encoding: 'utf8'
+  }).trim();
+  if (address !== '127.0.0.1:' + db.port) throw new Error('基线容器端口不符');
   await transaction(pool, async client => {
     const {
       rows: [row]

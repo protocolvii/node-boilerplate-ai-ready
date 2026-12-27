@@ -99,7 +99,20 @@ export async function dbmate(db, command, policy = ownership) {
   try {
     if (!(await client.query("SELECT to_regnamespace('app') AS id")).rows[0].id)
       throw new Error('共享库缺少 app schema');
-    const before = typeof db === 'string' ? [] : await roleTables(client, policy);
+    const release = typeof db === 'string';
+    if (release) {
+      const conflict = await client.query(
+        `
+        SELECT relname FROM pg_class WHERE relnamespace='app'::regnamespace
+        AND relname=ANY($1::text[]) AND relowner<>current_user::regrole`,
+        [[...policy.owned, policy.service + '_schema_migrations']]
+      );
+      if (conflict.rowCount)
+        throw new Error(
+          '同名对象不属于迁移角色 ' + conflict.rows.map(row => row.relname).join(', ')
+        );
+    }
+    const before = release ? [] : await roleTables(client, policy);
     if (readdirSync(policy.dir).every(file => file === '.gitkeep')) {
       const exists = (await client.query('SELECT to_regclass($1) AS id', [policy.table])).rows[0]
         .id;

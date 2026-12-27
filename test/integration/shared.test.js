@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { createTestDatabase } from '../helpers/database.js';
 import { createPool } from '../../src/lib/db/index.js';
@@ -125,6 +125,27 @@ DROP TABLE app.device;`
     await dbmate(db, 'rollback', policy);
     assert.equal((await pool.query("SELECT to_regclass('app.device') AS id")).rows[0].id, null);
     assert.deepEqual(await external(), before);
+    await pool.query('ALTER TABLE app.users OWNER TO pg_monitor');
+    writeFileSync(
+      join(root, 'db/ownership.js'),
+      `export const mode='shared',service='device',owned=['device'],external=['users'],externalBaseline=['db/external/absent.sql'];`
+    );
+    const release = () =>
+      spawnSync(process.execPath, [resolve('scripts/release-db.js')], {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          NODE_ENV: 'production',
+          DATABASE_URL: `postgres://backend_test:test_only@127.0.0.1:${db.port}/${database}?sslmode=disable`
+        }
+      });
+    const result = release();
+    assert.equal(result.status, 0, result.stderr);
+    await pool.query('CREATE TABLE app.undeclared(id integer)');
+    assert.match(release().stderr, /未声明/);
+    await pool.query('ALTER TABLE app.device OWNER TO pg_monitor');
+    assert.match(release().stderr, /同名对象/);
   } finally {
     await pool.end();
     await admin.query('DROP DATABASE ' + database);
