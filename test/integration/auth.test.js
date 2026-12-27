@@ -84,6 +84,11 @@ function empty(response) {
   assert.equal(response.statusCode, 204);
   assert.equal(response.body, '');
 }
+async function assertExpiry(key, exp) {
+  const start = Date.now();
+  const ttl = await redis.pTTL(key);
+  assert.ok(ttl > 0 && ttl >= exp * 1000 - Date.now() - 1000 && ttl <= exp * 1000 - start + 1000);
+}
 async function revoked(pair) {
   unauthorized(await api.current(pair));
   unauthorized(await api.refresh(pair));
@@ -131,7 +136,7 @@ test('并发刷新唯一成功，旧双令牌拒绝，Redis 重启恢复原到�
   await revoked(first);
   const { jti, exp } = decodeJwt(first.access_token);
   const key = 'auth:revoked:' + jti;
-  assert.equal(await redis.expireTime(key), exp);
+  await assertExpiry(key, exp);
   const audit = await db.query('SELECT access_jti FROM app.authorizations_blacklist');
   assert.deepEqual(audit.rows, [{ access_jti: jti }]);
   redis.destroy();
@@ -141,7 +146,7 @@ test('并发刷新唯一成功，旧双令牌拒绝，Redis 重启恢复原到�
   await redis.connect();
   assert.equal(await redis.get(key), null);
   unauthorized(await api.current(first));
-  assert.equal(await redis.expireTime(key), exp);
+  await assertExpiry(key, exp);
   assert.equal((await api.current(next)).statusCode, 200);
   assert.equal((await api.refresh(next)).statusCode, 200);
 });
@@ -350,4 +355,81 @@ test('verify 实例只读共享撤销状态，缺标记和断线均拒绝认证'
     await redis.connect();
   }
   assert.deepEqual(await before(), []);
+});
+
+test('同库前缀隔离，注销即时生效，verify 只读，full 仅恢复自己的键', async t => {
+  async function instance(mode, keyPrefix) {
+    const settings = {
+      host: '127.0.0.1',
+      port: testRedisPort(),
+      password: redisPassword,
+      database: 3,
+      keyPrefix
+    };
+    const cache = createRedis(settings);
+    t.after(() => {
+      if (cache.isOpen) cache.destroy();
+    });
+    await cache.connect();
+    const server = buildApp({
+      config: { ...config(), auth: { ...app.auth, mode, redis: settings } },
+      db,
+      redis: cache
+    });
+    t.after(() => server.close());
+    server.get('/business', { config: { operationId: 'business', scope: 'ROLE_ADMIN' } }, request =>
+      authenticate(request, 'ROLE_ADMIN')
+    );
+    return server;
+  }
+  const full = await instance('full', 'org:a');
+  const same = await instance('verify', 'org:a');
+  const other = await instance('verify', 'org:b');
+  const cache = full.redis;
+  const keys = async () => (await cache.keys('*')).sort();
+  assert.equal((await full.inject('/health/ready')).statusCode, 200);
+  const service = requests(full);
+  const pair = (await service.login('admin', password)).json();
+  const { jti } = decodeJwt(pair.access_token);
+  const call = async server =>
+    (
+      await server.inject({
+        url: '/business',
+        headers: { authorization: 'Bearer ' + pair.access_token }
+      })
+    ).statusCode;
+  assert.equal(await call(same), 200);
+  empty(await service.logout(pair));
+  assert.equal(await call(same), 401);
+  const expected = ['org:a:auth:ready', 'org:a:auth:revoked:' + jti];
+  assert.deepEqual(await keys(), expected);
+  assert.equal(await call(other), 503);
+  assert.equal((await other.inject('/health/ready')).statusCode, 503);
+  assert.deepEqual(await keys(), expected);
+  await cache.set('org:b:auth:ready', '1');
+  assert.equal(await call(other), 200);
+  await cache.del([...expected, 'org:b:auth:ready']);
+  await restore(db, cache);
+  assert.deepEqual(await keys(), expected);
+  assert.equal(await call(same), 401);
+  assert.equal(await call(other), 503);
+  assert.equal(await redis.get('org:a:auth:ready'), null);
+});
+
+test('刷新已过期的访问令牌只追加审计，撤销和恢复均不覆盖原键', async t => {
+  const pair = await login();
+  const { jti } = decodeJwt(pair.access_token);
+  const key = 'auth:revoked:' + jti;
+  await db.query("UPDATE app.authorizations SET access_exp=clock_timestamp()-interval '1 second'");
+  await redis.set(key, 'sentinel');
+  t.after(() => redis.del(key));
+  assert.equal((await api.refresh(pair)).statusCode, 200);
+  assert.equal(
+    (await db.query('SELECT FROM app.authorizations_blacklist WHERE access_jti=$1', [jti]))
+      .rowCount,
+    1
+  );
+  assert.equal(await redis.get(key), 'sentinel');
+  await restore(db, redis);
+  assert.equal(await redis.get(key), 'sentinel');
 });

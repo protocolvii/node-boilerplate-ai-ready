@@ -142,7 +142,7 @@ async function main() {
     Object.keys(process.env).some(
       key =>
         /^TEST_REDIS|^TEST_DB_|^TEST_DATABASE_URL$/.test(key) &&
-        !['TEST_DB_HOST', 'TEST_DB_NAME', 'TEST_DB_USER'].includes(key)
+        !['TEST_REDIS_IMAGE', 'TEST_DB_HOST', 'TEST_DB_NAME', 'TEST_DB_USER'].includes(key)
     ) ||
     (process.env.NODE_ENV !== undefined && process.env.NODE_ENV !== 'test')
   )
@@ -179,7 +179,11 @@ async function main() {
       [
         '--test',
         '--test-concurrency=1',
-        image ? 'test/image/smoke.js' : 'test/integration/**/*.test.js'
+        image
+          ? 'test/image/smoke.js'
+          : process.argv[2] === 'auth'
+            ? 'test/integration/auth.test.js'
+            : 'test/integration/**/*.test.js'
       ],
       { stdio: 'inherit' }
     );
