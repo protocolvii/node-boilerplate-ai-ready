@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,4 +35,26 @@ test('归属拒绝非法名称、类型、冲突和目录越界，允许纯读�
   ]) {
     assert.throws(() => validateOwnership({ ...config, ...change }));
   }
+});
+
+test('发布禁止缺失归属、预期缺失或不符', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'release-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, 'db'));
+  const file = join(cwd, 'db/ownership.js');
+  const reject = (mode, service, reason) => {
+    const result = spawnSync(process.execPath, [resolve('scripts/release-db.js')], {
+      cwd,
+      encoding: 'utf8',
+      env: { RELEASE_DB_MODE: mode, RELEASE_DB_SERVICE: service }
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, reason);
+  };
+  writeFileSync(file, "export const mode='shared',service='device',owned=[];");
+  reject('shared', 'other', /归属不符/);
+  reject('standalone', 'device', /归属不符/);
+  reject(undefined, undefined, /归属不符/);
+  rmSync(file);
+  reject('standalone', 'backend', /发布缺少/);
 });

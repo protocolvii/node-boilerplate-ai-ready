@@ -43,11 +43,10 @@ export function validateOwnership(config) {
   };
 }
 
-export async function loadOwnership(file = 'db/ownership.js') {
-  return validateOwnership(
-    lstatSync(file, { throwIfNoEntry: false })
-      ? await import(pathToFileURL(file).href)
-      : { mode: 'standalone', service: 'backend', owned: [] }
-  );
+export async function loadOwnership(file = 'db/ownership.js', { required = false } = {}) {
+  if (lstatSync(file, { throwIfNoEntry: false }))
+    return validateOwnership(await import(pathToFileURL(file).href));
+  if (required) throw new Error('发布缺少 db/ownership.js');
+  return validateOwnership({ mode: 'standalone', service: 'backend', owned: [] });
 }
 export const ownership = await loadOwnership();

@@ -128,6 +128,8 @@ DROP TABLE app.device;`
       env: {
         ...process.env,
         NODE_ENV: 'production',
+        RELEASE_DB_MODE: 'shared',
+        RELEASE_DB_SERVICE: 'device',
         DATABASE_URL: `postgres://backend_test:test_only@127.0.0.1:${db.port}/${db.database}?sslmode=disable`
       }
     });
