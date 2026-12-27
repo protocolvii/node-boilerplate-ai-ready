@@ -322,7 +322,6 @@ test('verify 实例只读共享撤销状态，缺标记和断线均拒绝认证'
   assert.deepEqual(await before(), []);
   const verifier = buildApp({
     config: { ...config(), auth: { ...app.auth, mode: 'verify' } },
-    db,
     redis
   });
   t.after(() => verifier.close());

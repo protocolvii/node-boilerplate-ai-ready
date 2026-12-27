@@ -10,13 +10,13 @@ export function registerHealthRoutes(app) {
   // 超时只结束当前请求。底层探测结束前共享同一次检查，避免积压连接。
   let pending;
   async function probe() {
-    await checkDatabase(app.db);
+    if (app.db) await checkDatabase(app.db);
     if (app.auth?.mode === 'verify') await requireBlacklist(app.redis);
     if (app.auth?.mode === 'full') await ensureBlacklist(app.db, app.redis);
   }
   app.get('/health/ready', ready, async () => {
     const unavailable = new AppError(codes.SERVICE_UNAVAILABLE);
-    if (!app.db || app.draining) throw unavailable;
+    if ((!app.db && app.auth?.mode !== 'verify') || app.draining) throw unavailable;
     pending ??= probe().finally(() => {
       pending = undefined;
     });

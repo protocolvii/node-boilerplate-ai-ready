@@ -51,3 +51,21 @@ test('未配置数据库、依赖超时和退出中的探测均返回统一错�
   await during;
   await unavailable();
 });
+
+test('verify 无库时仅探测撤销标记，配置数据库后同时探测数据库', async t => {
+  const app = createTestApp(t);
+  app.auth = { mode: 'verify' };
+  let ready = '1';
+  app.redis = { blacklistKeys: { ready: 'auth:ready' }, get: async () => ready };
+  const probe = async () => (await app.inject('/health/ready')).statusCode;
+  assert.equal(await probe(), 200);
+  ready = null;
+  assert.equal(await probe(), 503);
+  ready = '1';
+  app.db = {
+    query: async () => {
+      throw new Error();
+    }
+  };
+  assert.equal(await probe(), 503);
+});
