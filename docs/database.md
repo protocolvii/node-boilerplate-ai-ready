@@ -56,7 +56,7 @@ export const externalBaseline = ['db/external/accounts.sql'];
 1. 用 `npm run db:new -- create_example` 创建 UTC 时间戳迁移。一次只处理一组变化。不可逆操作写清数据影响与恢复方案。
 2. 用 `npm run db:migrate` 应用到已启动的开发容器，`npm run db:status` 确认 Pending 为 0。仅对确认可逆且数据可恢复的最后一条迁移执行 `npm run db:rollback`。
 3. 迁移和回退成功后按归属显式导出。可用 `npm run db:dump` 重试导出。忽略随机限制键后有差异才替换 db/schema.sql，提交工具原始输出，严禁手改。导出失败时先查迁移状态。
-4. `npm run check:migrations` 检查日期、命名、重复版本和 SHA-256。默认对比 HEAD，CI 用 MIGRATIONS_BASE 指定可信的上次发布提交并获取其 Git 对象。禁止改名、删除或改写已发布文件。修正用新迁移。后续发布需补上版数据升级和约束兼容用例。
+4. `npm run check:migrations` 同时检查 db/migrations 和 db/service-migrations 的日期、命名、目录内重复版本和已发布文件 SHA-256。执行迁移仍只使用当前模式目录。默认对比 HEAD，CI 用 MIGRATIONS_BASE 指定可信的上次发布提交并获取其 Git 对象。禁止改名、删除或改写已发布文件。修正用新迁移。后续发布需补上版数据升级和约束兼容用例。
 
 ## 测试实例
 

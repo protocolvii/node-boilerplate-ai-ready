@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -57,4 +57,49 @@ test('发布禁止缺失归属、预期缺失或不符', t => {
   reject(undefined, undefined, /归属不符/);
   rmSync(file);
   reject('standalone', 'backend', /发布缺少/);
+});
+
+test('切换模式后仍检查另一目录的历史和版本', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'migrations-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd });
+  const check = () =>
+    execFileSync(process.execPath, [resolve('scripts/check-migrations.js')], {
+      cwd,
+      env: { ...process.env, MIGRATIONS_BASE: 'HEAD' },
+      stdio: 'pipe'
+    });
+  const dirs = ['db/migrations', 'db/service-migrations'];
+  const name = '20260101000000_create.sql';
+  for (const dir of dirs) {
+    mkdirSync(join(cwd, dir), { recursive: true });
+    writeFileSync(join(cwd, dir, name), 'original');
+  }
+  git('init', '-q');
+  git('add', 'db');
+  git(
+    '-c',
+    'user.name=fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    'commit',
+    '--no-gpg-sign',
+    '-qm',
+    'baseline'
+  );
+  for (const [i, mode] of ['shared', 'standalone'].entries()) {
+    writeFileSync(
+      join(cwd, 'db/ownership.js'),
+      `export const mode='${mode}',service='device',owned=[];`
+    );
+    check();
+    const dir = join(cwd, dirs[i]);
+    writeFileSync(join(dir, name), 'changed');
+    assert.throws(check, /禁止修改已发布迁移/);
+    writeFileSync(join(dir, name), 'original');
+    const duplicate = join(dir, '20260101000000_other.sql');
+    writeFileSync(duplicate, '');
+    assert.throws(check, /时间戳重复/);
+    rmSync(duplicate);
+  }
 });
