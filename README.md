@@ -6,7 +6,7 @@
 
 复制模板没有 Git 历史时，在项目根目录执行 `git init`，核对原始迁移，按文件暂存干净的模板，检查 `git diff --cached` 排除秘密和本地配置。由负责人确认后手动执行 `git commit -m "建立项目基线"`，禁止自动提交。已有历史沿用 HEAD，或获取可信发布提交并设置 MIGRATIONS_BASE。缺少可读基线时迁移检查失败。
 
-准备 Node.js 22.23.2、npm、Docker Compose 和[独立安装的 dbmate 2.39.0](docs/database.md)。新建或接手项目时，先按[项目初始化](docs/development.md#项目初始化)确认契约归属和鉴权模式。以下命令在仓库根目录执行，运行 `dev:setup` 后、启动依赖前在 .env.local 核对 `AUTH__MODE`。
+准备 Node.js 22.23.2、npm、Docker Compose 和[独立安装的 dbmate 2.39.0](docs/database.md)。新建或接手项目时，按 [project-init](.agents/skills/project-init/SKILL.md) 和[项目初始化](docs/development.md#项目初始化)确认 AUTH__MODE、契约和表归属，先把确认的 AUTH__MODE 写入 .env.local，再在根目录执行以下命令。dev:setup 缺省写入 full 只是脚本行为。
 
 ```sh
 npm ci
@@ -16,7 +16,7 @@ npm run db:migrate
 npm run dev
 ```
 
-默认开发模式 full 的依赖包括 PostgreSQL 和 auth profile 的 Redis 8.12.2。首次使用请按[鉴权说明](docs/authentication.md)通过标准输入执行 `npm run admin:init -- <用户名>`。升级已有工作区需重新运行 dev:setup 补齐密钥文件配置。
+full 的依赖包括 PostgreSQL 和 auth profile 的 Redis 8.12.2。首次使用请按[鉴权说明](docs/authentication.md)通过标准输入执行 `npm run admin:init -- <用户名>`。升级已有工作区需重新运行 dev:setup 补齐密钥文件配置。
 
 外挂服务先配置[表归属和外部基线](docs/database.md)，再在 .env.local 设置 `AUTH__MODE=verify`，使用签发服务的密钥和 Redis。无需令牌时设 `AUTH__MODE=disabled`。这两档都不初始化管理员。归属和鉴权可独立选择。
 
@@ -68,7 +68,7 @@ npm run dev
 
 先看[开发约定](AGENTS.md)和[配置清单](docs/configuration.md)。按[开发指南](docs/development.md)从[当前用户示例](docs/templates/module.md)追踪一个完整请求，再按[分层与命名](docs/architecture.md)、[接口协议](docs/api-conventions.md)扩展目标域。验证范围见[测试指南](docs/testing.md)。
 
-用 `npm run check:docs` 检查文档引用、命令、模块结构和[四个项目 Skill](docs/skills.md)。交接时查看[实现记录](docs/impl/)、[未决事项](docs/decisions/OPEN.md)和[开发记录](docs/devlog/)。
+用 `npm run check:docs` 检查文档引用、命令、模块结构和[五个项目 Skill](docs/skills.md)。交接时查看[实现记录](docs/impl/)、[未决事项](docs/decisions/OPEN.md)和[开发记录](docs/devlog/)。
 
 ## 部署验收
 

@@ -5,7 +5,7 @@ import { checkMarkdown, checkSkill } from './docs.js';
 import { buildApp } from '../src/app.js';
 import { config } from '../test/helpers/auth.js';
 
-const skills = ['add-migration', 'contract-sync', 'create-module', 'devlog'];
+const skills = ['add-migration', 'contract-sync', 'create-module', 'devlog', 'project-init'];
 assert.deepEqual(readdirSync('.agents/skills').sort(), skills);
 for (const name of skills) {
   const dir = '.agents/skills/' + name;

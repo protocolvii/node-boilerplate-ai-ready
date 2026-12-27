@@ -4,7 +4,7 @@
 
 复制模板没有 Git 历史时，在项目根目录执行 `git init`，核对原始迁移，按文件暂存干净的模板，检查 `git diff --cached` 排除秘密和本地配置。由负责人确认后手动执行 `git commit -m "建立项目基线"`，禁止自动提交。已有历史沿用 HEAD，或获取可信发布提交并设置 MIGRATIONS_BASE。缺少可读基线时迁移检查失败。
 
-新建或接手项目时，先核对 [README](../README.md)、[决策记录](../DECISIONS.md)、现有角色声明和本地配置。向项目负责人确认以下两项独立选择，将结论和理由记入决策记录。未定项标明待确认，已有记录与实际状态冲突时先核实，不覆盖已有声明或配置。
+新建、复制或首次接手时按 [project-init](../.agents/skills/project-init/SKILL.md) 核对 [README](../README.md)、[决策记录](../DECISIONS.md)、现有角色声明和本地配置。向项目负责人确认[表归属](../db/ownership.js)（独立或共享）及以下两项独立选择，将结论和理由记入决策记录。未定项标明待确认，已有记录与实际状态冲突时先核实，不覆盖已有声明或配置。
 
 ### 契约归属
 
@@ -27,6 +27,8 @@
 - `full` 由本服务提供登录、令牌签发和撤销，需要 Redis，首次使用时初始化管理员。
 
 省略 `AUTH__MODE` 时，[配置解析](configuration.md)在存在任意 `AUTH__` 或 `REDIS__` 配置项时推断为 `full`，两类都没有时推断为 `disabled`。接手时仍需确认实际需求。
+
+确认 AUTH__MODE、契约和表归属后，运行 `npm ci`，写入 .env.local，依次执行 `npm run dev:setup`、`npm run deps:up`、`npm run db:migrate`、`npm run dev`。脚本默认 full 不代替确认。共享模式迁移前按[数据库约定](database.md)检查外部基线。
 
 ## 开发步骤
 
