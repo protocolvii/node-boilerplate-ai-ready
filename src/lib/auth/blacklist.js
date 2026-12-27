@@ -7,12 +7,14 @@ export function blacklistKeys(prefix = '') {
   return Object.freeze({ ready: base + 'ready', revoked: jti => base + 'revoked:' + jti });
 }
 
-export function createRedis({ password, keyPrefix, ...socket }, logger) {
+export function createRedis({ username, password, database, keyPrefix, ...socket }, logger) {
   const redis = createClient({
     RESP: 2,
     disableClientInfo: true,
     socket: { ...socket, connectTimeout: 3000 },
+    username,
     password,
+    database,
     disableOfflineQueue: true,
     commandOptions: { timeout: 3000 }
   });

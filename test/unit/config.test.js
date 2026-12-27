@@ -1,4 +1,4 @@
-import { blacklistKeys } from '../../src/lib/auth/blacklist.js';
+import { blacklistKeys, createRedis } from '../../src/lib/auth/blacklist.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
@@ -140,6 +140,36 @@ test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
   assert.equal(auth.refresh, 604800);
   assert.equal(auth.redis.port, 6379);
   assert.equal(auth.redis.keyPrefix, '');
+  assert.equal(auth.redis.username, undefined);
+  assert.equal(auth.redis.database, 0);
+  for (const value of ['', '-1', '16', '1.5', ' 1', 0])
+    assert.throws(() => loadConfig({ ...input, REDIS__DB: value }), /REDIS__DB/);
+  for (const value of ['', ' ', 1])
+    assert.throws(() => loadConfig({ ...input, REDIS__USERNAME: value }), /REDIS__USERNAME/);
+  for (const file of [input.AUTH__JWT_KEY_FILE, input.AUTH__SUB_KEY_FILE])
+    assert.throws(() => loadConfig({ ...input, REDIS__PASSWORD_FILE: file }), /独立凭证/);
+  writeFileSync(input.REDIS__PASSWORD_FILE, '\n');
+  assert.throws(() => loadConfig(input), /REDIS__PASSWORD_FILE/);
+  for (const ending of ['', '\n', '\r\n']) {
+    const password = ' Raw:P@ss 字 ';
+    writeFileSync(input.REDIS__PASSWORD_FILE, password + ending);
+    const settings = loadConfig({
+      ...input,
+      AUTH__MODE: 'verify',
+      REDIS__USERNAME: 'reader',
+      REDIS__DB: '15',
+      REDIS__KEY_PREFIX: 'foo'
+    }).auth.redis;
+    const client = createRedis(settings);
+    assert.equal(client.options.password, password);
+    assert.equal(client.options.username, 'reader');
+    assert.equal(client.options.database, 15);
+    assert.equal(client.options.RESP, 2);
+    assert.equal(client.options.disableClientInfo, true);
+    assert.equal(client.blacklistKeys.ready, 'foo:auth:ready');
+    for (const key of ['username', 'password', 'database', 'keyPrefix'])
+      assert.ok(!(key in client.options.socket));
+  }
   for (const prefix of ['', 'A-1_b:prod', 'x'.repeat(128)]) {
     const { keyPrefix } = loadConfig({ ...input, REDIS__KEY_PREFIX: prefix }).auth.redis;
     assert.equal(keyPrefix, prefix);

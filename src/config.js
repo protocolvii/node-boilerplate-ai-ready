@@ -10,11 +10,11 @@ function required(env, key) {
   return value;
 }
 
-function integer(env, key, max, fallback) {
+function integer(env, key, max, fallback, min = 1) {
   if (env[key] === undefined && fallback !== undefined) return fallback;
   const value = required(env, key);
-  if (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > max) {
-    throw new Error(key + ' 必须是 1 到 ' + max + ' 之间的整数');
+  if (!/^[0-9]+$/.test(value) || Number(value) < min || Number(value) > max) {
+    throw new Error(key + ' 必须是 ' + min + ' 到 ' + max + ' 之间的整数');
   }
   return Number(value);
 }
@@ -33,20 +33,25 @@ function hostname(env, key) {
   return host;
 }
 
+function passwordFile(env, key) {
+  const file = required(env, key);
+  let password;
+  try {
+    password = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
+  } catch {
+    throw new Error(key + ' 无法读取');
+  }
+  if (!password.trim()) throw new Error(key + ' 内容为空');
+  return password;
+}
+
 export function databaseConfig(env) {
   const host = hostname(env, 'DB__HOST');
   const port = integer(env, 'DB__PORT', 65535);
   const database = required(env, 'DB__NAME');
   const user = required(env, 'DB__USER');
   const max = integer(env, 'DB__POOL_MAX', 1000, 10);
-  const file = required(env, 'DB__PASSWORD_FILE');
-  let password;
-  try {
-    password = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
-  } catch {
-    throw new Error('DB__PASSWORD_FILE 无法读取');
-  }
-  if (!password.trim()) throw new Error('DB__PASSWORD_FILE 内容为空');
+  const password = passwordFile(env, 'DB__PASSWORD_FILE');
   return Object.freeze({ host, port, database, user, max, password });
 }
 
@@ -118,8 +123,9 @@ export function authConfig(env) {
     (keyPrefix && !/^[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*$/.test(keyPrefix))
   )
     throw new Error('REDIS__KEY_PREFIX 非法');
-  const redisKey = secret(env, 'REDIS__PASSWORD_FILE');
-  if (redisKey.equals(jwt) || redisKey.equals(sub))
+  const password = passwordFile(env, 'REDIS__PASSWORD_FILE');
+  const normalized = password.trim().toLowerCase();
+  if (normalized === jwt.toString('hex') || normalized === sub.toString('hex'))
     throw new Error('REDIS__PASSWORD_FILE 必须使用独立凭证');
   return Object.freeze({
     mode,
@@ -131,7 +137,9 @@ export function authConfig(env) {
       keyPrefix,
       host: hostname(env, 'REDIS__HOST'),
       port: integer(env, 'REDIS__PORT', 65535),
-      password: redisKey.toString('hex')
+      username: env.REDIS__USERNAME === undefined ? undefined : required(env, 'REDIS__USERNAME'),
+      database: integer(env, 'REDIS__DB', 15, 0, 0),
+      password
     })
   });
 }
