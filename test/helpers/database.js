@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createPool, transaction } from '../../src/lib/db/index.js';
 
+import { ownership } from '../../scripts/ownership.js';
+
 const pools = new WeakSet();
-const tables = [
+const standalone = [
   'app.authorizations_logs',
   'app.authorizations_blacklist',
   'app.authorizations',
@@ -80,11 +82,18 @@ export async function resetDatabase(pool) {
   if (!pools.has(pool)) throw new Error('仅允许专用测试连接池');
   await transaction(pool, async client => {
     await identity(client);
-    const targets = [...tables];
+    const { owned, external } = ownership;
+    const targets = ownership.shared
+      ? [...owned, ...external].map(name => 'app."' + name + '"')
+      : [...standalone];
     const {
       rows: [{ fixture }]
     } = await client.query("SELECT to_regclass('pg_temp.reset_fixture') AS fixture");
     if (fixture) targets.push('pg_temp.reset_fixture');
-    if (targets.length) await client.query('TRUNCATE ' + targets.join(', ') + ' RESTART IDENTITY');
+    // ONLY 逐项限定范围，未列出的外键引用由 PostgreSQL 拒绝。
+    if (targets.length)
+      await client.query(
+        'TRUNCATE ' + targets.map(table => 'ONLY ' + table).join(', ') + ' RESTART IDENTITY'
+      );
   });
 }
