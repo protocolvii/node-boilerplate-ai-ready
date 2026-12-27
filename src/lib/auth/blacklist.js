@@ -2,9 +2,12 @@ import { createClient } from 'redis';
 import { transaction } from '../db/index.js';
 import { AppError, codes } from '../error/index.js';
 
-const ready = 'auth:ready';
-const key = jti => 'auth:revoked:' + jti;
-export function createRedis({ password, ...socket }, logger) {
+export function blacklistKeys(prefix = '') {
+  const base = prefix ? prefix + ':auth:' : 'auth:';
+  return Object.freeze({ ready: base + 'ready', revoked: jti => base + 'revoked:' + jti });
+}
+
+export function createRedis({ password, keyPrefix, ...socket }, logger) {
   const redis = createClient({
     RESP: 2,
     disableClientInfo: true,
@@ -13,6 +16,7 @@ export function createRedis({ password, ...socket }, logger) {
     disableOfflineQueue: true,
     commandOptions: { timeout: 3000 }
   });
+  Object.defineProperty(redis, 'blacklistKeys', { value: blacklistKeys(keyPrefix) });
   redis.on('error', () => logger?.warn({ category: 'cache' }, 'Redis 连接异常'));
   return redis;
 }
@@ -35,7 +39,10 @@ export async function restore(db, redis) {
  end
  return redis.call('SET',KEYS[1],'1')`,
       {
-        keys: [ready, ...active.map(row => key(row.access_jti))],
+        keys: [
+          redis.blacklistKeys.ready,
+          ...active.map(row => redis.blacklistKeys.revoked(row.access_jti))
+        ],
         arguments: active.map(row => String(row.access_exp.getTime()))
       }
     );
@@ -44,7 +51,7 @@ export async function restore(db, redis) {
 }
 
 export async function checkBlacklist({ db, redis, auth }, jti) {
-  const keys = [ready, key(jti)];
+  const keys = [redis.blacklistKeys.ready, redis.blacklistKeys.revoked(jti)];
   let state;
   try {
     state = await redis.mGet(keys);
@@ -76,7 +83,7 @@ export async function revoke(client, redis, rows) {
     if (!active.length) return;
     const batch = redis.multi();
     for (const row of active) {
-      const name = key(row.access_jti);
+      const name = redis.blacklistKeys.revoked(row.access_jti);
       batch.set(name, '1').pExpireAt(name, row.access_exp.getTime());
     }
     const replies = await batch.exec();
@@ -91,11 +98,13 @@ export async function revoke(client, redis, rows) {
 }
 
 export async function requireBlacklist(redis) {
-  if ((await redis.get(ready)) !== '1') throw new AppError(codes.SERVICE_UNAVAILABLE);
+  if ((await redis.get(redis.blacklistKeys.ready)) !== '1')
+    throw new AppError(codes.SERVICE_UNAVAILABLE);
 }
 
 export async function ensureBlacklist(db, redis) {
-  if ((await redis.get(ready)) === '1') return;
+  if ((await redis.get(redis.blacklistKeys.ready)) === '1') return;
   await restore(db, redis);
-  if ((await redis.get(ready)) !== '1') throw new AppError(codes.SERVICE_UNAVAILABLE);
+  if ((await redis.get(redis.blacklistKeys.ready)) !== '1')
+    throw new AppError(codes.SERVICE_UNAVAILABLE);
 }

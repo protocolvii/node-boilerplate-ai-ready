@@ -1,3 +1,4 @@
+import { blacklistKeys } from '../../src/lib/auth/blacklist.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
@@ -138,6 +139,29 @@ test('鉴权配置使用独立密钥与秒数，拒绝部分配置', t => {
   assert.equal(auth.access, 7200);
   assert.equal(auth.refresh, 604800);
   assert.equal(auth.redis.port, 6379);
+  assert.equal(auth.redis.keyPrefix, '');
+  for (const prefix of ['', 'A-1_b:prod', 'x'.repeat(128)]) {
+    const { keyPrefix } = loadConfig({ ...input, REDIS__KEY_PREFIX: prefix }).auth.redis;
+    assert.equal(keyPrefix, prefix);
+    const keys = blacklistKeys(keyPrefix);
+    const base = prefix ? prefix + ':' : '';
+    assert.equal(keys.ready, base + 'auth:ready');
+    assert.equal(keys.revoked('id'), base + 'auth:revoked:id');
+  }
+  for (const prefix of [
+    null,
+    1,
+    ' ',
+    'a b',
+    'a\n',
+    ':a',
+    'a:',
+    'x::y',
+    'a.b',
+    '中',
+    'x'.repeat(129)
+  ])
+    assert.throws(() => loadConfig({ ...input, REDIS__KEY_PREFIX: prefix }), /REDIS__KEY_PREFIX/);
   assert.equal(
     loadConfig({ ...input, AUTH__ACCESS_TTL: '33', AUTH__REFRESH_TTL: '60' }).auth.access,
     33

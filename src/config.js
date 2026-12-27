@@ -111,6 +111,13 @@ export function authConfig(env) {
   const jwt = secret(env, 'AUTH__JWT_KEY_FILE');
   const sub = secret(env, 'AUTH__SUB_KEY_FILE');
   if (jwt.equals(sub)) throw new Error('AUTH__SUB_KEY_FILE 必须使用独立密钥');
+  const keyPrefix = env.REDIS__KEY_PREFIX === undefined ? '' : env.REDIS__KEY_PREFIX;
+  if (
+    typeof keyPrefix !== 'string' ||
+    keyPrefix.length > 128 ||
+    (keyPrefix && !/^[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*$/.test(keyPrefix))
+  )
+    throw new Error('REDIS__KEY_PREFIX 非法');
   const redisKey = secret(env, 'REDIS__PASSWORD_FILE');
   if (redisKey.equals(jwt) || redisKey.equals(sub))
     throw new Error('REDIS__PASSWORD_FILE 必须使用独立凭证');
@@ -121,6 +128,7 @@ export function authConfig(env) {
     access: integer(env, 'AUTH__ACCESS_TTL', 2147483647, 7200),
     refresh: integer(env, 'AUTH__REFRESH_TTL', 2147483647, 604800),
     redis: Object.freeze({
+      keyPrefix,
       host: hostname(env, 'REDIS__HOST'),
       port: integer(env, 'REDIS__PORT', 65535),
       password: redisKey.toString('hex')

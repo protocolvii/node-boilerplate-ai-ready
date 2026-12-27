@@ -1,3 +1,4 @@
+import { blacklistKeys } from '../../src/lib/auth/blacklist.js';
 import { authenticate } from '../../src/lib/auth/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ test('校验与身份错误、Redis 不可用均在业务查询前返回', async
   const settings = config();
   const pair = await issue(settings.auth, { id: 2, user_type: 10 });
   const redis = {
+    blacklistKeys: blacklistKeys(),
     mGet: async () => {
       throw new Error();
     }
@@ -46,6 +48,7 @@ test('控制器成功响应及日志排除凭证', async t => {
     }
   };
   const redis = {
+    blacklistKeys: blacklistKeys(),
     isReady: true,
     mGet: async () => ['1', null],
     multi: () => ({
@@ -94,7 +97,10 @@ test('控制器成功响应及日志排除凭证', async t => {
 
 test('普通员工无法访问管理员接口', async t => {
   const settings = config();
-  const app = buildApp({ config: settings, redis: { mGet: async () => ['1', null] } });
+  const app = buildApp({
+    config: settings,
+    redis: { blacklistKeys: blacklistKeys(), mGet: async () => ['1', null] }
+  });
   t.after(() => app.close());
   app.get('/admin', async request => authenticate(request, 'ROLE_ADMIN'));
   for (const user_type of [0, 10]) {
