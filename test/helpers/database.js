@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { createPool, transaction } from '../../src/lib/db/index.js';
 
-import { ownership } from '../../scripts/ownership.js';
+import { randomBytes } from 'node:crypto';
+import { dbmate } from '../../scripts/dbmate.js';
+import { ownership, validateOwnership } from '../../scripts/ownership.js';
 
 const pools = new WeakSet();
+const fixtures = new WeakMap();
 const standalone = [
   'app.authorizations_logs',
   'app.authorizations_blacklist',
@@ -11,13 +14,13 @@ const standalone = [
   'app.users'
 ];
 
-async function identity(client) {
+async function identity(client, database = 'backend_test') {
   const {
     rows: [row]
   } = await client.query(
     'SELECT current_database() AS db, current_user AS role, session_user AS login'
   );
-  if (row.db !== 'backend_test' || row.role !== 'backend_test' || row.login !== 'backend_test')
+  if (row.db !== database || row.role !== 'backend_test' || row.login !== 'backend_test')
     throw new Error('测试数据库身份不符');
 }
 
@@ -78,14 +81,40 @@ export async function createTestDatabase(env = process.env, max = 1) {
   }
 }
 
+// 引用方在前。环内没有先后关系，仍由同一条 TRUNCATE 处理。
+async function orderTargets(client, targets) {
+  const { rows } = await client.query(
+    `
+    WITH targets AS (SELECT name, name::regclass AS id FROM unnest($1::text[]) name)
+    SELECT child.name AS child, parent.name AS parent
+    FROM pg_constraint fk
+    JOIN targets child ON child.id=fk.conrelid
+    JOIN targets parent ON parent.id=fk.confrelid
+    WHERE fk.contype='f'`,
+    [targets]
+  );
+  const seen = new Set();
+  const ordered = [];
+  function visit(name) {
+    if (seen.has(name)) return;
+    seen.add(name);
+    for (const edge of rows) if (edge.parent === name) visit(edge.child);
+    ordered.push(name);
+  }
+  targets.forEach(visit);
+  return ordered;
+}
+
 export async function resetDatabase(pool) {
   if (!pools.has(pool)) throw new Error('仅允许专用测试连接池');
   await transaction(pool, async client => {
-    await identity(client);
-    const { owned, external } = ownership;
-    const targets = ownership.shared
+    const { database, policy = ownership } = fixtures.get(pool) ?? {};
+    await identity(client, database);
+    const { owned, external } = policy;
+    let targets = policy.shared
       ? [...owned, ...external].map(name => 'app."' + name + '"')
       : [...standalone];
+    if (policy.shared && targets.length > 1) targets = await orderTargets(client, targets);
     const {
       rows: [{ fixture }]
     } = await client.query("SELECT to_regclass('pg_temp.reset_fixture') AS fixture");
@@ -96,4 +125,40 @@ export async function resetDatabase(pool) {
         'TRUNCATE ' + targets.map(table => 'ONLY ' + table).join(', ') + ' RESTART IDENTITY'
       );
   });
+}
+
+export async function temporaryDatabase(policy, cleanup, max = 1) {
+  const admin = await createTestDatabase();
+  const database = 'fixture_' + randomBytes(8).toString('hex');
+  try {
+    await admin.query('CREATE DATABASE ' + database);
+  } catch (error) {
+    await admin.end();
+    throw error;
+  }
+  const pool = createPool({ ...admin.options, password: 'test_only', database, max });
+  cleanup(async () => {
+    await pool.end();
+    try {
+      await admin.query('DROP DATABASE ' + database);
+    } finally {
+      await admin.end();
+    }
+  });
+  await identity(pool, database);
+  fixtures.set(pool, { database, policy: validateOwnership(policy) });
+  pools.add(pool);
+  return pool;
+}
+
+export async function authDatabase(cleanup) {
+  if (!ownership.shared) {
+    const pool = await createTestDatabase(process.env, 8);
+    cleanup(() => pool.end());
+    return pool;
+  }
+  const policy = validateOwnership({ mode: 'standalone', service: 'backend', owned: [] });
+  const pool = await temporaryDatabase(policy, cleanup, 8);
+  await dbmate(pool.options, 'migrate', policy);
+  return pool;
 }

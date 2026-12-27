@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { dbmate } from '../../scripts/dbmate.js';
 import { ownership } from '../../scripts/ownership.js';
 import test, { after, beforeEach } from 'node:test';
 import { createTestDatabase, resetDatabase } from '../helpers/database.js';
@@ -40,25 +41,13 @@ test('事务提交后可见并释放唯一连接', async () => {
 test('下一用例清空夹具并重置序列，保留迁移记录', async () => {
   assert.deepEqual(await rows(), []);
   assert.equal(await insert(pool, 'second'), 1);
-  if (ownership.shared) {
-    const versions = readdirSync(ownership.dir)
-      .filter(file => file.endsWith('.sql'))
-      .map(file => file.slice(0, 14))
-      .sort();
-    const exists = (await pool.query('SELECT to_regclass($1) AS id', [ownership.table])).rows[0].id;
-    const recorded = exists
+  const history = async () =>
+    (await pool.query('SELECT to_regclass($1) AS id', [ownership.table])).rows[0].id
       ? (await pool.query('SELECT version FROM ' + ownership.table + ' ORDER BY version')).rows
-      : [];
-    assert.deepEqual(
-      recorded,
-      versions.map(version => ({ version }))
-    );
-  } else {
-    const result = await pool.query(
-      "SELECT version FROM public.schema_migrations WHERE version='20261226182323'"
-    );
-    assert.equal(result.rowCount, 1);
-  }
+      : null;
+  const before = await history();
+  await resetDatabase(pool);
+  assert.deepEqual(await history(), before);
 });
 
 test('真实唯一冲突使整笔事务回滚并释放连接', async () => {
@@ -104,4 +93,39 @@ test('同一测试项目拒绝并行重置', () => {
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /测试库锁不可用/);
+});
+
+test('迁移与清表保留未声明外部数据、其他服务历史和继承子表', async t => {
+  const prefix = 'app.guard_' + randomBytes(6).toString('hex');
+  const names = [prefix, prefix + '_external', prefix + '_schema_migrations'];
+  const parent = ownership.shared ? [...ownership.owned, ...ownership.external][0] : 'users';
+  if (parent) {
+    const child = prefix + '_child';
+    await pool.query('CREATE TABLE ' + child + ' () INHERITS (app."' + parent + '")');
+    t.after(() => pool.query('DROP TABLE ' + child));
+    names.push(child);
+  }
+  for (const name of names.slice(0, 3)) {
+    await pool.query('CREATE TABLE ' + name + ' (version text)');
+    t.after(() => pool.query('DROP TABLE ' + name));
+    await pool.query('INSERT INTO ' + name + " VALUES ('keep')");
+  }
+  const state = async () =>
+    Promise.all(
+      names.map(
+        async name =>
+          (
+            await pool.query(
+              'SELECT pg_relation_filenode($1) AS file, (SELECT jsonb_agg(r) FROM ' +
+                name +
+                ' r) AS data',
+              [name]
+            )
+          ).rows
+      )
+    );
+  const before = await state();
+  await dbmate(pool.options, 'migrate');
+  await resetDatabase(pool);
+  assert.deepEqual(await state(), before);
 });

@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { temporary, validate } from '../helpers/logging.js';
 import { inflight } from '../helpers/inflight.js';
-import { createTestDatabase } from '../helpers/database.js';
+import { authDatabase } from '../helpers/database.js';
 import { initializeAdmin } from '../../src/api/user/accounts.js';
 import vector from '../fixtures/password.json' with { type: 'json' };
 
@@ -55,12 +55,8 @@ test('部署镜像', async t => {
   const logs = dir + '/logs';
   mkdirSync(logs);
   chmodSync(logs, 0o777);
-  const db = await createTestDatabase();
-  try {
-    await initializeAdmin(db, 'admin', vector.password);
-  } finally {
-    await db.end();
-  }
+  const db = await authDatabase(fn => t.after(fn));
+  await initializeAdmin(db, 'admin', vector.password);
   const env = {
     APP__HOST: '0.0.0.0',
     APP__PORT: '3000',
@@ -68,7 +64,7 @@ test('部署镜像', async t => {
     DB__HOST: 'postgres',
     DB__PORT: '5432',
     DB__USER: 'backend_test',
-    DB__NAME: 'backend_test',
+    DB__NAME: db.options.database,
     DB__PASSWORD_FILE: '/run/secrets/postgres',
     REDIS__HOST: 'redis',
     REDIS__PORT: '6379',

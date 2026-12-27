@@ -4,14 +4,27 @@ import { ownership } from './ownership.js';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
+import {
+  readdirSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  rmdirSync
+} from 'node:fs';
 import { homedir, tmpdir, devNull } from 'node:os';
 import { basename, join } from 'node:path';
 import { createTestDatabase, resetDatabase } from '../test/helpers/database.js';
 import { dbmate, dumpSchema, normalizeDump } from './dbmate.js';
 
 const image = process.argv[2] === 'image';
-const base = image ? 'node-ai-backend-image-test' : 'node-ai-backend-test';
+const base = image
+  ? 'node-ai-backend-image-test'
+  : ownership.shared
+    ? 'node-ai-backend-shared-test'
+    : 'node-ai-backend-test';
+const ephemeral = Boolean(process.env.CI) || image || ownership.shared;
 // 项目名带仓库目录名：同机多个副本各有独立容器、卷和锁，互不串用。
 const project =
   base +
@@ -21,7 +34,7 @@ const project =
     .replace(/[^a-z0-9_-]/g, '-');
 process.env.TEST_COMPOSE_PROJECT = project;
 const lock = join(homedir(), '.' + project + '.lock');
-const ci = Boolean(process.env.CI);
+
 const reset = process.argv[2] === 'reset';
 const schema = () => readFileSync('db/schema.sql', 'utf8');
 const original = schema();
@@ -56,23 +69,63 @@ async function prepare(dir) {
         await checked.end();
       }
     };
-    const exists = async name =>
-      (await pool.query('SELECT to_regnamespace($1) IS NOT NULL AS present', [name])).rows[0]
-        .present;
-    if (!ownership.shared && !reset && !(await exists('app'))) {
-      const initial = '20261226182323_initialize_app_schema.sql';
-      copyFileSync('db/migrations/' + initial, join(dir, initial));
-      await run('migrate', { ...ownership, dir });
-      assert.ok(await exists('app'));
-      await run('rollback', { ...ownership, dir });
-      assert.ok(!(await exists('app')));
+    const container = compose('ps', '-q', 'postgres');
+    const externalSnapshot = () =>
+      ownership.external.length
+        ? normalizeDump(
+            execFileSync(
+              'docker',
+              [
+                'exec',
+                container,
+                'pg_dump',
+                '-U',
+                db.user,
+                '-d',
+                db.database,
+                '--strict-names',
+                ...ownership.external.flatMap(name => ['-t', 'app.' + name])
+              ],
+              { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+            )
+          )
+        : '';
+    const before = externalSnapshot();
+    const history = async () =>
+      (await pool.query('SELECT to_regclass($1) AS id', [ownership.table])).rows[0].id
+        ? (await pool.query('SELECT version FROM ' + ownership.table + ' ORDER BY version')).rows
+        : [];
+    if (!ownership.shared && !reset && !(await history()).length) {
+      const initial = readdirSync(ownership.dir)
+        .filter(name => name.endsWith('.sql'))
+        .sort()[0];
+      copyFileSync(join(ownership.dir, initial), join(dir, initial));
+      const policy = { ...ownership, dir };
+      const schemas = async () =>
+        (await pool.query('SELECT nspname FROM pg_namespace ORDER BY nspname')).rows;
+      const empty = await schemas();
+      await run('migrate', policy);
+      assert.deepEqual(await history(), [{ version: initial.split('_')[0] }]);
+      assert.notDeepEqual(await schemas(), empty);
+      await run('rollback', policy);
+      assert.deepEqual(await history(), []);
+      assert.deepEqual(await schemas(), empty);
+      await run('migrate', policy);
     }
     await run('migrate');
     if (!reset) {
       await run('migrate');
       await run('status');
       const file = join(dir, 'schema.sql');
-      await dumpSchema(db, file, compose('ps', '-q', 'postgres'));
+      assert.equal(externalSnapshot(), before);
+      await dumpSchema(db, file, container);
+      if (ownership.shared) {
+        const tables = Array.from(
+          readFileSync(file, 'utf8').matchAll(/^CREATE TABLE app\."?(\w+)"? /gm),
+          match => match[1]
+        );
+        assert.deepEqual(tables.sort(), [...ownership.owned].sort());
+      }
       assert.equal(normalizeDump(readFileSync(file, 'utf8')), normalizeDump(original));
     }
     await resetDatabase(pool);
@@ -104,7 +157,7 @@ async function main() {
     process.env[key] = value;
   }
   started = true;
-  if (ci || image) compose('down', '-v');
+  if (ephemeral) compose('down', '-v');
   compose('up', '-d', '--wait', '--wait-timeout', '60');
   if (interrupted) return;
   const address = compose('port', 'postgres', '5432');
@@ -144,7 +197,7 @@ try {
   await main();
 } finally {
   try {
-    if (started) compose('down', ...(ci || image ? ['-v'] : []));
+    if (started) compose('down', ...(ephemeral ? ['-v'] : []));
   } finally {
     rmdirSync(lock);
     assert.equal(schema(), original, '测试改变了开发结构文件');

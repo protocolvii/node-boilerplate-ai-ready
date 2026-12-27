@@ -13,7 +13,7 @@ import { decodeJwt } from 'jose';
 import { buildApp } from '../../src/app.js';
 import { createRedis, restore } from '../../src/lib/auth/blacklist.js';
 import { initializeAdmin } from '../../src/api/user/accounts.js';
-import { createTestDatabase, resetDatabase, testRedisPort } from '../helpers/database.js';
+import { authDatabase, resetDatabase, testRedisPort } from '../helpers/database.js';
 import { config, requests } from '../helpers/auth.js';
 import { capture } from '../helpers/logging.js';
 import vector from '../fixtures/password.json' with { type: 'json' };
@@ -21,8 +21,7 @@ import { createCompiler } from '../../src/lib/validation/compiler.js';
 import { tokenResponse } from '../../src/api/authorizations/schemas.js';
 import { userResponse } from '../../src/api/user/schemas.js';
 
-const db = await createTestDatabase(process.env, 8);
-after(() => db.end());
+const db = await authDatabase(after);
 const compose = (...args) =>
   execFileSync(
     'docker',
