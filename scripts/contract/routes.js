@@ -11,25 +11,29 @@ export const baseline = {
   changePassword: ['PUT /user/password', 'ROLE_MEMBER', 204, [100301, 100407]]
 };
 
+// 健康探针属运维端点；config.contract === false 表示后端自有端点（如 hello），
+// 两者都不进业务契约：路由清单不收它们，契约里写了也跳过对照。
+const excluded = url => url === '/health/live' || url === '/health/ready';
+
 export async function inventory() {
   const app = buildApp({ config: config() });
   const routes = new Map();
+  const ignored = new Set();
   app.addHook('onRoute', ({ method, url, config, schema, handler }) => {
-    // 健康探针属运维端点；config.contract === false 表示后端自有端点（如 hello），都不进业务契约。
-    if (
-      method === 'HEAD' ||
-      url === '/health/live' ||
-      url === '/health/ready' ||
-      config?.contract === false
-    )
-      return;
+    if (method === 'HEAD') return;
+    // 路由规范检查先于契约过滤：被忽略的端点同样要有唯一 operationId 和 scope 声明。
     const key = method + ' ' + url.replace(/:(\w+)/g, '{$1}');
-    const { operationId, scope } = config;
+    const { operationId, scope } = config ?? {};
     assert.ok(operationId && !routes.has(operationId), key + ' 缺失或重复 operationId');
     assert.ok(scope === null || typeof scope === 'string', key + ' 缺少 scope 声明');
     assert.equal(schema?.response, undefined, key);
+    if (excluded(url) || config?.contract === false) {
+      ignored.add(key);
+      return;
+    }
     routes.set(operationId, { key, scope, schema, handler });
   });
+  Object.defineProperty(routes, 'ignored', { value: ignored });
   try {
     await app.ready();
     for (const [id, [key, scope]] of Object.entries(baseline)) {

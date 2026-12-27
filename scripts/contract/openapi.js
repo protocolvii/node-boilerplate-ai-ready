@@ -71,6 +71,8 @@ export function inspect(doc, routes, project) {
       assert.match(method, /^(get|put|post|delete|patch|head|options|trace)$/);
       const id = op.operationId;
       const key = method.toUpperCase() + ' ' + path;
+      // 后端自有端点（contract:false）与健康探针：契约里写了也跳过对照。
+      if (routes?.ignored?.has(key)) continue;
       assert.ok(
         typeof id === 'string' && id.trim() && !operations.has(id),
         '重复或缺少 operationId ' + key

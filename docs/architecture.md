@@ -4,7 +4,7 @@
 
 ## 一个域一个路由文件
 
-[总入口](../src/routes/index.js) 显式导入和调用注册函数，不堆接口、不扫描文件。存活检查始终注册，当前两个业务域在 auth 可用时注册。无鉴权依赖的路由若要独立使用，应在提前返回之前注册并测试最小配置。
+[总入口](../src/routes/index.js) 显式导入和调用注册函数，不堆接口、不扫描文件。存活检查、就绪检查和 hello 始终注册；鉴权与用户两个域在 auth 可用时注册。
 
 `src/routes/<域>.js` 绑定方法、路径、请求 Schema、必要的 serialization 和限制、config.operationId、config.scope 及唯一 handler。对应 `src/api/<域>/` 放四件套。
 
@@ -19,7 +19,7 @@
 
 | 方法与 URL                        | operationId    | controller     | service        | model 示例            |
 | --------------------------------- | -------------- | -------------- | -------------- | --------------------- |
-| GET /hello                        | hello          | hello          | hello          | 无                    |
+| GET /hello                        | hello          | hello          | hello          | hello.name            |
 | GET /user                         | current        | current        | current        | user.profile          |
 | PUT /user/password                | changePassword | changePassword | changePassword | user.setPassword      |
 | POST /authorizations              | login          | login          | login          | authorizations.insert |

@@ -214,3 +214,20 @@ test('初始化 origin 草稿保留项目码与来源，拒绝覆盖已有文件
   assert.throws(init, /已存在 CONTRACT.yaml/);
   assert.equal(readFileSync(role, 'utf8'), original);
 });
+
+test('后端自有端点（contract:false）与健康探针不进契约，契约里写了也跳过', () => {
+  const doc = document();
+  doc.paths['/hello'] = {
+    get: {
+      operationId: 'hello',
+      security: [],
+      responses: { 200: { description: 'ok' } }
+    }
+  };
+  doc.paths['/health/ready'] = {
+    get: { operationId: 'ready', security: [], responses: { 200: { description: 'ok' } } }
+  };
+  assert.doesNotThrow(() => inspect(doc, routes, project));
+  assert.ok(routes.ignored.has('GET /hello'));
+  assert.ok(routes.ignored.has('GET /health/ready'));
+});
