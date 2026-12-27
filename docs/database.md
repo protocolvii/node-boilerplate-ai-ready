@@ -11,7 +11,7 @@ export PATH="$HOME/.local/bin:$PATH"
 dbmate --version
 ```
 
-脚本检查版本为 2.39.0。无需全局 npm 包或宿主机 pg_dump。导出时仅给 dbmate 子进程设置专用 PATH，适配器核对回环端口和库名，调用对应容器内的 pg_dump 19.0，通过容器本地套接字访问。迁移和导出都使用本地 Docker，勿切换到远程上下文。
+脚本检查版本为 2.39.0。无需全局 npm 包或宿主机 pg_dump。导出时仅给导出子进程设置专用 PATH，适配器核对回环端口和库名，调用对应容器内的 pg_dump 19.0，通过容器本地套接字访问。迁移和导出都使用本地 Docker，勿切换到远程上下文。
 
 ## 开发实例
 
@@ -21,20 +21,44 @@ dbmate --version
 
 一旦设置任一 DB__ 项，必须提供主机、端口、库名、用户名及密码文件。池上限默认 10，允许 1–1000。入口创建池并注册关闭钩子，注入 app.db。测试自行创建的池由创建者 end。连接按需建立。checkDatabase 执行 SELECT 1，HTTP 就绪检查留到 M8。
 
+## 表归属与共享库
+
+仓库根目录的 `db/ownership.js` 决定归属，环境变量只决定连接。缺少文件默认独立模式，配置或模块加载出错直接停止。独立模式维护全库，使用 `db/migrations/`、`public.schema_migrations` 和 dbmate dump。切换到共享项目时保留独立迁移原件，改为以下形式。
+
+```js
+export const mode = 'shared';
+export const service = 'device';
+export const owned = ['device', 'device_cate'];
+export const external = ['users', 'authorizations'];
+export const externalBaseline = ['db/external/accounts.sql'];
+```
+
+服务和表名匹配 `^[a-z][a-z0-9_]*$`，表名不带 schema，禁止重复和交叉，管理表后缀保留。共享项目只在 `db/service-migrations/` 维护 owned 普通表和附属对象，统一位于 app。不要迁移外部表、改 schema 或引入视图、分区及自定义类型。发布前由库管理员准备 app。版本表为 `app.<service>_schema_migrations`，服务名需稳定且全库唯一。纯读服务可将 owned 设为 []，空目录无历史时迁移和状态检查直接成功，有历史则停止。
+
+开发迁移与专用测试先核对容器端口、库名及角色，创建缺失的 app，再按列表执行 `db/external/*.sql`，最后迁移。仅放可信、可在事务内执行的外部表结构 SQL，不含事务控制或真实数据。路径、顺序与内容的 SHA-256 记录在本地 `app.<service>_external_baseline`。摘要改变时先备份，人工核对升级或换新卷，脚本不自动重建。无基线时自行准备依赖。发布入口从不加载基线。
+
+共享导出用容器 pg_dump，逐项传 `-t app.<表名>` 和 `--schema-only --no-owner --no-privileges --strict-names`，排除外部表和迁移记录。空白名单生成一行 `-- No owned tables.`。开发和测试均忽略随机限制键。回退删除已声明表后导出会失败，先核对实际版本，再对齐对应版本的归属清单并重导。
+
+### 依赖与权限
+
+逐表核对 [依赖清单](../db/dependencies.js)，按实际 SQL 裁剪。columns 值为 PostgreSQL format_type 输出和是否可空，unique 每项为键列数组及可选的 pg_get_expr 谓词原文，privileges 为逐项必需的表级 DML。用运行角色注入 DATABASE_URL 后执行 `npm run check:db-deps`。只读事务检查 app USAGE、external 普通表、列、有效唯一索引和权限，允许无关列和索引。未声明 external 时明确跳过，无基线也会提示。
+
+每个服务用独立非超级用户迁移角色，仅给 app USAGE、CREATE 和自有对象所有权，禁止继承外部所有者权限。运行角色只给 USAGE 及必要 DML。发布前检查同名对象，迁移后检查本服务迁移角色在 app 下拥有但未声明的表，本地共用角色只检查新增项。检查失败可能已有迁移提交，须停发并核对版本和实际对象。白名单不限制手写 SQL，权限和迁移审查共同保护外部表。
+
 ## SQL 与迁移
 
 服务层用 `transaction(pool, async client => …)` 划定事务，所有参与的 model 共用该 client。普通查询用 pool.query，值用 $1 等参数绑定。不得隐式嵌套事务。失败回滚并释放连接，回滚失败时丢弃连接。唯一冲突可用 isUniqueViolation 识别。
 
-初始迁移仅创建 app schema。表名显式限定为 app 下的 snake_case 名称，统一用单数。同一领域的表以领域名开头、下划线连接：主表就叫领域名（device），从表 device_ 前缀（device_cate、device_log），不要混用复数。外键列名与表名对齐，取 <表名>_id（device_id、device_cate_id）。普通对象使用 identity 整数 id、原生 uuid、UTC 时间语义的 timestamptz 和 is_del。bigint 转换前检查安全范围。使用 pk_、uk_、idx_、ck_ 前缀，软删唯一约束用部分唯一索引 WHERE is_del = 0。注释表、关键字段和状态，不建物理外键。
+独立项目初始迁移仅创建 app schema。表名显式限定为 app 下的 snake_case 名称，统一用单数。同一领域的表以领域名开头、下划线连接：主表就叫领域名（device），从表 device_ 前缀（device_cate、device_log），不要混用复数。外键列名与表名对齐，取 <表名>_id（device_id、device_cate_id）。普通对象使用 identity 整数 id、原生 uuid、UTC 时间语义的 timestamptz 和 is_del。bigint 转换前检查安全范围。使用 pk_、uk_、idx_、ck_ 前缀，软删唯一约束用部分唯一索引 WHERE is_del = 0。注释表、关键字段和状态，不建物理外键。
 
 1. 用 `npm run db:new -- create_example` 创建 UTC 时间戳迁移。一次只处理一组变化。不可逆操作写清数据影响与恢复方案。
 2. 用 `npm run db:migrate` 应用到已启动的开发容器，`npm run db:status` 确认 Pending 为 0。仅对确认可逆且数据可恢复的最后一条迁移执行 `npm run db:rollback`。
-3. 迁移和回退成功后显式调用 dbmate dump。可用 `npm run db:dump` 重试导出。忽略随机限制键后有差异才替换 db/schema.sql，提交工具原始输出，严禁手改。导出失败时先查迁移状态。
+3. 迁移和回退成功后按归属显式导出。可用 `npm run db:dump` 重试导出。忽略随机限制键后有差异才替换 db/schema.sql，提交工具原始输出，严禁手改。导出失败时先查迁移状态。
 4. `npm run check:migrations` 检查日期、命名、重复版本和 SHA-256。默认对比 HEAD，CI 用 MIGRATIONS_BASE 指定可信的上次发布提交并获取其 Git 对象。禁止改名、删除或改写已发布文件。修正用新迁移。后续发布需补上版数据升级和约束兼容用例。
 
 ## 测试实例
 
-只通过 `npm run test:integration` 或 `npm run test:db:reset` 进入。测试项目名为 node-ai-backend-test-<仓库目录名>，只加载 compose.test.yaml；同机多个副本各有独立容器、卷和锁，互不串用。固定公开测试凭证仅限此容器。脚本移除外部 DATABASE_URL、PG 和开发 DB__ 变量，按实际回环映射组装连接。禁止外部指定测试端口或 URL。迁移前核验实际数据库、登录用户和当前角色。测试迁移强制 --no-dump-schema，结构对照使用临时目录。空库验证初始迁移的应用、回退、重新应用，再重复迁移并核对状态。
+只通过 `npm run test:integration` 或 `npm run test:db:reset` 进入。测试项目名为 node-ai-backend-test-<仓库目录名>，只加载 compose.test.yaml；同机多个副本各有独立容器、卷和锁，互不串用。固定公开测试凭证仅限此容器。脚本移除外部 DATABASE_URL、PG 和开发 DB__ 变量，按实际回环映射组装连接。禁止外部指定测试端口或 URL。迁移前核验实际数据库、登录用户和当前角色。测试迁移强制 --no-dump-schema，结构对照使用临时目录。独立空库验证初始迁移的应用、回退、重新应用，再重复迁移并核对状态。
 
 文件按 --test-concurrency=1 运行，文件内也保持串行。每例 beforeEach 调用 resetDatabase，同一事务内重新验明身份并按固定清单 TRUNCATE … RESTART IDENTITY。禁止 CASCADE，保留 schema_migrations 和基础字典。业务清单含 users、authorizations、authorizations_blacklist 和 authorizations_logs。后两张为只追加审计表，使用 bigint 主键与创建时间。测试 Redis 使用独立容器和动态回环端口，关闭持久化。动态端口在容器重启后会变，测试连 Redis 一律用 test/helpers/database.js 的 testRedisPort() 现查，不读缓存的环境变量。新增业务表必须同步更新清单。
 

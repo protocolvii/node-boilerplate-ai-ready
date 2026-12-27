@@ -8,14 +8,9 @@
 
 ## 先迁移，再发布
 
-在同一提交的独立发布任务里，从仓库根目录执行以下命令。由编排把迁移账号的连接串注入 DATABASE_URL，按目标数据库要求配置 TLS。关闭命令跟踪，禁用环境转储，将错误输出限制在受控环境。生产连接串不写进命令、镜像或文件仓库。
+在同一提交的独立发布任务里，从仓库根目录执行以下命令。由编排分两步注入同一目标库的 DATABASE_URL，先用运行角色执行 `npm run check:db-deps`，通过后换迁移角色执行 `npm run db:release`。按目标数据库要求配置 TLS。关闭命令跟踪，禁用环境转储，将错误输出限制在受控环境。生产连接串不写进命令、镜像或文件仓库。
 
-```sh
-set -eu
-test -n "${DATABASE_URL:-}"
-dbmate --env-file /dev/null --no-dump-schema migrate --strict
-dbmate --env-file /dev/null status --strict --exit-code
-```
+[独立发布入口](../scripts/release-db.js)与开发和测试共用[参数封装](../scripts/dbmate.js)，按[归属](database.md)选择目录和版本表，使用 `--migration-lock`、`--no-dump-schema` 和 `migrate --strict`，以 `status --strict --exit-code` 放行。本地回退同样加锁并用 `rollback --strict`。共享库必须已有 app，生产禁止执行本地外部基线。各服务分配独立迁移角色，核对同名对象与未声明表。
 
 先验证备份可恢复、迁移兼容旧副本。只执行一次，失败停止发布。应用镜像不带迁移工具，不传 DATABASE_URL。开发用的 npm 迁移脚本限定本机开发库。
 

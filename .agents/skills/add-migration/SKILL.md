@@ -9,6 +9,8 @@ description: 建表、改表、调整索引或约束、版本化数据修正时�
 
 读[数据库约定](../../../docs/database.md)、[迁移历史](../../../db/migrations/)和[当前结构](../../../db/schema.sql)。核实业务依据、目标实例、旧数据、兼容窗口与恢复条件。方向未批、目标不明或不可逆操作未授权时暂停对应写入。
 
+先查 `db/ownership.js` 和对应迁移目录，排查 app 下同名表、索引和版本表冲突。共享库只迁移 owned，外部表只维护依赖声明及本地基线，运行 `npm run check:db-deps`，迁移后核对未声明表。
+
 ## 执行步骤
 
 1. 按[迁移工作单](../../../docs/templates/migration.md)用 `npm run db:new -- create_notes` 创建 dbmate 新迁移，替换示例名称。保留已发布文件。
