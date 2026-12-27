@@ -10,6 +10,8 @@
 
 在同一提交的独立发布任务里，从仓库根目录执行以下命令。由编排分两步注入同一目标库的 DATABASE_URL，先用运行角色执行 `npm run check:db-deps`，通过后换迁移角色执行 `npm run db:release`。按目标数据库要求配置 TLS。关闭命令跟踪，禁用环境转储，将错误输出限制在受控环境。生产连接串不写进命令、镜像或文件仓库。
 
+发布任务须独立注入 RELEASE_DB_MODE（standalone 或 shared）和 RELEASE_DB_SERVICE（预期服务名）。例如本仓默认值分别为 standalone 和 backend。预期值来自目标环境的部署配置，禁止从待发布文件动态推导。db:release 在连接前检查 db/ownership.js，文件缺失、非法、预期缺失或不一致均中止。开发和测试仍允许缺文件时回退独立模式。
+
 [独立发布入口](../scripts/release-db.js)与开发和测试共用[参数封装](../scripts/dbmate.js)，按[归属](database.md)选择目录和版本表，使用 `--migration-lock`、`--no-dump-schema` 和 `migrate --strict`，以 `status --strict --exit-code` 放行。本地回退同样加锁并用 `rollback --strict`。共享库必须已有 app，生产禁止执行本地外部基线。各服务分配独立迁移角色，核对同名对象与未声明表。
 
 先验证备份可恢复、迁移兼容旧副本。只执行一次，失败停止发布。应用镜像不带迁移工具，不传 DATABASE_URL。开发用的 npm 迁移脚本限定本机开发库。
@@ -43,7 +45,7 @@ curl -fi http://127.0.0.1:3000/health/ready
 
 ## 探针、退出与日志
 
-两个 GET 探针成功均返回 200 和 `{"status":"ok"}`，成功失败均带 X-Request-Id。live 仅检查 HTTP。ready 在 1 秒内检查 PostgreSQL，启用鉴权时检查 Redis 黑名单标记，丢失时仅 full 触发恢复，verify 返回 503。缺少数据库、超时、依赖故障或正在退出时返回 503 和 `{"errcode":400013,"errmsg":"服务暂不可用"}`。监听关闭后新连接会失败。仅启动最小应用时只能通过 live。
+两个 GET 探针成功均返回 200 和 `{"status":"ok"}`，成功失败均带 X-Request-Id。live 仅检查 HTTP。ready 在 1 秒内检查已配置的 PostgreSQL。verify 可省略全部 DB__ 项，此时只检查 Redis 黑名单标记。full 启动必须配置 PostgreSQL。full 和 verify 均检查 Redis 黑名单标记，丢失时仅 full 触发恢复，verify 返回 503。disabled 缺少数据库、探测超时、依赖故障或正在退出时返回 503 和 `{"errcode":400013,"errmsg":"服务暂不可用"}`。监听关闭后新连接会失败。仅启动最小应用时只能通过 live。
 
 用 `docker stop -t 30 backend-1` 停止。PM2 接收 SIGTERM 或 SIGINT，向 worker 发 SIGINT。worker 标记不可就绪，停止接收新请求，等待在途请求完成，由 Fastify 关闭钩子释放连接，刷新日志后退出。APP__SHUTDOWN_TIMEOUT 默认 10000 毫秒，镜像上限 12000，PM2 kill_timeout 为 15000，编排宽限期建议至少 30 秒，大集群按实测增加。正常 worker 和容器均返回 0。超时 worker 返回 1，PM2 7.1.4 在主动停止时仍可返回 0。告警需检查 stderr 中的关闭超时、worker 退出码和各 worker 的关闭日志。
 

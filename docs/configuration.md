@@ -16,6 +16,18 @@
 | REDIS__KEY_PREFIX                                                                      | 省略或空串沿用原键。最长 128 字符，每段仅允许 ASCII 字母、数字、下划线和短横线，用单个冒号分段，禁止首尾冒号、空段和空白                                                                |
 | AUTH__ACCESS_TTL、AUTH__REFRESH_TTL                                                    | 正整数秒，默认 7200、604800                                                                                                                                                             |
 
+连接池使用 PostgreSQL 会话参数，以下超时均为 1–2147483647 的整数毫秒。
+
+- DB__STATEMENT_TIMEOUT_MS 默认 5000，限制单条语句执行时间。
+- DB__LOCK_TIMEOUT_MS 默认 3000，限制每次等待数据库锁的时间。
+- DB__IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS 默认 10000，事务内空闲超时后数据库断开连接。按最大黑名单恢复耗时评估此值。
+
+full 模式的[登录保护](authentication.md)按进程生效。
+
+- AUTH__HASH_CONCURRENCY 默认 2，范围 1–64。按每个散列约 64 MiB 和 worker 数预留内存。
+- AUTH__LOGIN_ATTEMPTS 默认 5，范围 1–10000。
+- AUTH__LOGIN_WINDOW_MS 默认 60000，范围 1–86400000 毫秒。
+
 新工作区 dev:setup 默认 full。先在 .env.local 指定模式，disabled 只生成数据库密码，verify 补齐两把密钥及 Redis 凭证。随机开发文件仅用于本地，接入已有服务需换用同环境的密钥和 Redis 配置。
 
 只需存活接口时省略全部依赖组。完整开发用 `npm run deps:up` 启动[开发编排](../compose.yaml)的 PostgreSQL 和 auth profile Redis，端口绑定回环。冲突按[数据库说明](database.md)重选。测试用[独立编排](../compose.test.yaml)，无需复制开发秘密。

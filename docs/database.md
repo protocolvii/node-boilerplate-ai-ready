@@ -1,5 +1,7 @@
 # PostgreSQL 与迁移
 
+现有 users、authorizations 等复数鉴权表为历史命名例外，保留原名。
+
 ## 本地工具
 
 使用本机 Docker 引擎、Compose 和 Git。两个编排按摘要固定 PostgreSQL 19.0。下载 [dbmate 2.39.0 官方发布](https://github.com/amacneil/dbmate/releases/tag/v2.39.0)中与系统、架构匹配的预编译文件。在 macOS 或 Linux 上将下载文件安装为 PATH 中的独立命令，例如在下载目录运行以下命令（Apple Silicon）。
