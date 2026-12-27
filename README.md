@@ -32,7 +32,7 @@ npm run dev
 - `npm test` 运行全部快速测试，也可分别运行 `npm run test:unit` 和 `npm run test:http`。
 - `npm run test:coverage` 检查覆盖率门槛和源文件清单。
 - `npm run test:integration` 串行运行真实 PostgreSQL 与 Redis 测试，`npm run test:db:reset` 迁移并清理测试业务数据。两者独立启动测试依赖，无需开发环境文件。
-- `npm run verify` 包含静态检查、快速测试、覆盖率和集成测试。CI 准备 Git 历史、Docker 和 dbmate，设置 MIGRATIONS_BASE 指向上次发布提交后执行 `npm ci && CI=1 npm run verify`。首次发布可省略基线。CI 模式会清除专用测试卷。
+- `npm run verify` 包含静态检查、快速测试、覆盖率和集成测试。CI 准备 Git 历史、Docker 和 dbmate，获取上次发布和合入前目标分支的提交对象。MIGRATIONS_BASE 指向上次发布提交，用于保护已发布迁移。CONTRACT_BASE 指向合入前目标分支提交，防止只读契约角色、来源或同提交快照锁漂移。示例为 `npm ci && CI=1 MIGRATIONS_BASE="$LAST_RELEASE" CONTRACT_BASE="$TARGET_SHA" npm run verify`。首次发布可省略 MIGRATIONS_BASE。CI 模式会清除专用测试卷。
 
 ## 请求校验与错误
 
