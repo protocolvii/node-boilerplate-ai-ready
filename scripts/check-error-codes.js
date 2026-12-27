@@ -1,3 +1,4 @@
+import { checkProject } from './contract/codes.js';
 import { parse, readYaml } from './contract/parse.js';
 import assert from 'node:assert/strict';
 import registry from '../docs/system-error-codes.json' with { type: 'json' };
@@ -15,19 +16,10 @@ for (const { key, errcode, http } of registry) {
 
 // 运行时只加载生成的本地模块。
 const project = parse(readYaml('contracts/error-codes.yaml'));
-const used = new Set(registry.map(row => row.errcode));
+checkProject(project);
 let doc =
   '# 项目错误码\n\n由 contracts/error-codes.yaml 生成，禁止手改。\n\n|名称|错误码|HTTP|含义|\n|---|---|---|---|\n';
 for (const [key, { errcode, http, message }] of Object.entries(project)) {
-  assert.match(key, /^[A-Z][A-Z_]+$/);
-  assert.ok(
-    !Object.hasOwn(codes, key) &&
-      Number.isInteger(errcode) &&
-      !used.has(errcode) &&
-      (errcode < 400000 || errcode > 400999)
-  );
-  assert.ok(Number.isInteger(http) && http >= 400 && http < 500 && message);
-  used.add(errcode);
   doc += '|' + [key, errcode, http, message].join('|') + '|\n';
 }
 for (const [filepath, source] of Object.entries({

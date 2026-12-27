@@ -69,24 +69,40 @@ export function inspect(doc, routes, project) {
       assert.match(method, /^(get|put|post|delete|patch|head|options|trace)$/);
       const id = op.operationId;
       const key = method.toUpperCase() + ' ' + path;
-      assert.ok(id && !operations.has(id), '重复或缺少 operationId ' + key);
-      const local = routes.get(id);
-      assert.equal(local?.key, key, '路由不一致 ' + key);
-      assert.deepEqual(
-        op.security ?? doc.security,
-        local.scope ? [{ bearer: [local.scope] }] : [],
-        id + ' scope'
+      assert.ok(
+        typeof id === 'string' && id.trim() && !operations.has(id),
+        '重复或缺少 operationId ' + key
       );
+      const security = op.security ?? doc.security;
+      assert.ok(
+        Array.isArray(security) &&
+          (security.length === 0 ||
+            (security.length === 1 &&
+              Array.isArray(security[0]?.bearer) &&
+              security[0].bearer.every(scope => typeof scope === 'string'))),
+        id + ' security'
+      );
+      const local = routes?.get(id);
+      if (routes) {
+        assert.ok(local, '本地缺少实现 ' + id + ' ' + key);
+        assert.equal(local.key, key, '路由不一致 ' + key);
+        assert.deepEqual(security, local.scope ? [{ bearer: [local.scope] }] : [], id + ' scope');
+      }
       const params = new Map();
       for (const param of [...(item.parameters ?? []), ...(op.parameters ?? [])].map(resolve)) {
         assert.ok(['path', 'query', 'header'].includes(param.in));
         const field = { path: 'params', query: 'querystring', header: 'headers' }[param.in];
         const name = param.name;
-        assert.ok(local.schema[field]?.properties[name], id + ' 参数 ' + name);
-        assert.equal(
-          param.required ?? false,
-          local.schema[field].required?.includes(name) ?? false
+        assert.ok(
+          typeof name === 'string' && name && typeof (param.required ?? false) === 'boolean'
         );
+        if (local) {
+          assert.ok(local.schema[field]?.properties[name], id + ' 参数 ' + name);
+          assert.equal(
+            param.required ?? false,
+            local.schema[field].required?.includes(name) ?? false
+          );
+        }
         if (param.in === 'path') {
           assert.ok(param.required && path.includes('{' + name + '}'));
         }
@@ -101,10 +117,10 @@ export function inspect(doc, routes, project) {
         querystring: 'query',
         headers: 'header'
       }))
-        for (const name of Object.keys(local.schema[field]?.properties ?? {}))
+        for (const name of Object.keys(local?.schema[field]?.properties ?? {}))
           assert.ok(params.has(location + ':' + name), name);
       const body = resolve(op.requestBody);
-      assert.equal(Boolean(body), Boolean(local.schema.body), id + ' body');
+      if (local) assert.equal(Boolean(body), Boolean(local.schema.body), id + ' body');
       if (body) assert.equal(body.required, true);
       const request = body && compile(json(body));
       const responses = new Map();
@@ -138,7 +154,7 @@ export function inspect(doc, routes, project) {
         [...responses.keys()].some(n => n < 300),
         id
       );
-      if (Object.hasOwn(baseline, id)) {
+      if (local && Object.hasOwn(baseline, id)) {
         const [, , status, business] = baseline[id];
         assert.deepEqual(
           [...responses.keys()].filter(n => n < 300),
@@ -162,6 +178,6 @@ export function inspect(doc, routes, project) {
       operations.set(id, { key, params, request, responses });
     }
   }
-  for (const id of routes.keys()) assert.ok(operations.has(id), '契约缺少路由 ' + id);
+  for (const id of routes?.keys() ?? []) assert.ok(operations.has(id), '契约缺少路由 ' + id);
   return operations;
 }

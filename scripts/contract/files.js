@@ -1,3 +1,4 @@
+import { checkProject } from './codes.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -63,13 +64,15 @@ function declaration(files) {
   }
   return metadata;
 }
-function validate(files, routes) {
+function validate(files, routes, previous) {
   const metadata = declaration(files);
   for (const file of ['openapi.yaml', 'error-codes.yaml', 'modules/auth.md', 'examples/auth.md'])
     assert.ok(files[file]?.trim(), '缺少 ' + file);
   const doc = parse(files['openapi.yaml']);
   assert.equal(doc.info.version, metadata.version);
-  const operations = inspect(doc, routes, parse(files['error-codes.yaml']));
+  const project = parse(files['error-codes.yaml']);
+  checkProject(project, previous);
+  const operations = inspect(doc, routes, project);
   if (metadata.status === 'frozen')
     for (const id of metadata.scope) assert.ok(operations.has(id), '冻结范围含未知操作 ' + id);
   return { metadata, operations, doc };
@@ -82,7 +85,7 @@ export function load(routes, dir = 'contracts') {
   }
   return validate(files, routes);
 }
-export function sync(repo, revision, routes, dir = 'contracts') {
+export function sync(repo, revision, dir = 'contracts') {
   assert.match(revision, /^[a-f0-9]{40}$/);
   const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' });
   const files = {};
@@ -96,28 +99,24 @@ export function sync(repo, revision, routes, dir = 'contracts') {
       files[name] = git('show', ref);
     }
   }
-  const { metadata } = validate(files, routes);
+  const old = read(dir);
+  const previous = Object.hasOwn(old, role) ? declaration(old) : null;
+  if (previous) assert.equal(previous.mode, 'upstream', '禁止覆盖 origin');
+  else assert.deepEqual(Object.keys(old), ['error-codes.yaml']);
+  const { metadata } = validate(files, null, parse(old['error-codes.yaml']));
   assert.equal(metadata.mode, 'origin');
   if (metadata.tag) {
     assert.match(metadata.tag, /^[\w][\w.-]*$/);
     assert.equal(git('rev-parse', 'refs/tags/' + metadata.tag + '^{commit}').trim(), revision);
   }
-  const old = read(dir);
-  if (old[role]) {
-    const previous = declaration(old);
-    assert.equal(previous.mode, 'upstream', '禁止覆盖 origin');
+  if (previous) {
     assert.equal(metadata.source, previous.source, '来源变化');
     if (previous.commit === revision) {
       for (const name of Object.keys(files))
         if (name !== role) assert.equal(files[name], old[name], name + ' 与来源不符');
       return;
     }
-  } else assert.deepEqual(Object.keys(old), ['error-codes.yaml']);
-  assert.deepEqual(
-    parse(files['error-codes.yaml']),
-    parse(old['error-codes.yaml']),
-    '项目码冲突，请在唯一源协调'
-  );
+  }
   for (const file of Object.keys(old))
     assert.ok(Object.hasOwn(files, file), '同步涉及删除，请人工审查 ' + file);
   const lock = {
@@ -129,7 +128,7 @@ export function sync(repo, revision, routes, dir = 'contracts') {
   files[role] = JSON.stringify(lock);
   lock.sha256 = digest(files);
   files[role] = JSON.stringify(lock, null, 2) + '\n';
-  validate(files, routes);
+  validate(files, null);
   for (const name of [...Object.keys(files).filter(n => n !== role), role]) {
     const path = join(dir, name);
     mkdirSync(dirname(path), { recursive: true });

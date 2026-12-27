@@ -7,7 +7,7 @@ import { load, sync } from './contract/files.js';
 import { isDeepStrictEqual } from 'node:util';
 
 const [command, repo, revision] = process.argv.slice(2);
-const routes = await inventory();
+const routes = command === 'sync' ? null : await inventory();
 
 const print = line => process.stdout.write(line + '\n');
 function diff(old, doc) {
@@ -53,19 +53,16 @@ function baseline(file) {
   return null;
 }
 const previous = baseline('CONTRACT.yaml');
-if (command === 'sync') sync(repo, revision, routes);
+if (command === 'sync') {
+  if (previous?.mode === 'upstream') checkBaseline(load(null));
+  sync(repo, revision);
+}
 if (command === 'inspect' || command === 'sync') {
   const path = 'contracts/openapi.yaml';
   diff(baseline('openapi.yaml') ?? {}, existsSync(path) ? parse(readYaml(path)) : {});
 }
 const contract = load(routes);
-if (previous?.mode === 'upstream') {
-  const next = contract?.metadata;
-  assert.equal(next?.mode, 'upstream', '禁止移除只读角色');
-  assert.equal(next.source, previous.source, '禁止更换来源');
-  if (next.commit === previous.commit)
-    assert.equal(next.sha256, previous.sha256, '同一提交的只读锁发生变化');
-}
+checkBaseline(contract);
 if (!contract) print('未接入外部契约，仅检查内部路由和错误码规范。');
 else {
   const { metadata } = contract;
@@ -75,3 +72,13 @@ else {
 }
 if (command === 'test' && contract)
   execFileSync(process.execPath, ['scripts/test-db.js'], { stdio: 'inherit' });
+
+function checkBaseline(contract) {
+  if (previous?.mode === 'upstream') {
+    const next = contract?.metadata;
+    assert.equal(next?.mode, 'upstream', '禁止移除只读角色');
+    assert.equal(next.source, previous.source, '禁止更换来源');
+    if (next.commit === previous.commit)
+      assert.equal(next.sha256, previous.sha256, '同一提交的只读锁发生变化');
+  }
+}

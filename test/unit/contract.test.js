@@ -60,23 +60,29 @@ test('锁定 Git 快照，拒绝项目码冲突、内容及来源漂移', async 
   writeFileSync(origin + '/openapi.yaml', stringify(document()));
   const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
   git('init', '-q');
-  git('add', 'contracts');
-  git(
-    '-c',
-    'user.name=fixture',
-    '-c',
-    'user.email=fixture@example.invalid',
-    '-c',
-    'commit.gpgsign=false',
-    'commit',
-    '-qm',
-    '契约草稿'
+  function publish() {
+    git('add', 'contracts');
+    git(
+      '-c',
+      'user.name=fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '-qm',
+      '契约草稿'
+    );
+    return git('rev-parse', 'HEAD');
+  }
+  const commit = publish();
+  writeFileSync(
+    dir + '/error-codes.yaml',
+    stringify({ ...project, LOCAL: { errcode: 101111, http: 400, message: '本地' } })
   );
-  const commit = git('rev-parse', 'HEAD');
-  writeFileSync(dir + '/error-codes.yaml', '{}');
-  assert.throws(() => sync(root, commit, routes, dir), /项目码冲突/);
+  assert.throws(() => sync(root, commit, dir), /项目码冲突/);
   copyFileSync('contracts/error-codes.yaml', dir + '/error-codes.yaml');
-  sync(root, commit, routes, dir);
+  sync(root, commit, dir);
   assert.equal(load(routes, dir).metadata.commit, commit);
   for (const name of ['CONTRACT.yaml', 'examples/auth.md', 'openapi.yaml']) {
     const file = dir + '/' + name;
@@ -87,6 +93,42 @@ test('锁定 Git 快照，拒绝项目码冲突、内容及来源漂移', async 
     assert.throws(() => load(routes, dir), /漂移/);
     writeFileSync(file, text);
   }
+  const next = { ...project, EXTRA: { errcode: 101111, http: 400, message: '新增' } };
+  const doc = document();
+  doc.paths['/extra'] = {
+    get: { ...structuredClone(doc.paths['/user'].get), operationId: 'extra' }
+  };
+  writeFileSync(origin + '/openapi.yaml', stringify(doc));
+  const consumer = root + '/app';
+  mkdirSync(consumer);
+  cpSync(dir, consumer + '/contracts', { recursive: true });
+  const run = (...args) =>
+    execFileSync(process.execPath, [process.cwd() + '/scripts/contract.js', ...args], {
+      cwd: consumer,
+      stdio: 'pipe'
+    });
+  writeFileSync(origin + '/error-codes.yaml', stringify(next));
+  const revision = publish();
+  run('sync', root, revision);
+  assert.deepEqual(read(consumer + '/contracts/error-codes.yaml'), next);
+  assert.throws(() => run('check'), /本地缺少实现 extra/);
+  for (const [table, reason] of [
+    [project, /删除 EXTRA/],
+    [{ ...next, EXTRA: { ...next.EXTRA, message: '修改' } }, /改义或改号 EXTRA/],
+    [{ ...next, EXTRA: { ...next.EXTRA, errcode: 101112 } }, /改义或改号 EXTRA/],
+    [{ ...next, OTHER: { ...next.EXTRA } }, /号码重复 101111/],
+    [{ ...next, OTHER: { ...next.EXTRA, errcode: 100403 } }, /号码重复 100403/]
+  ]) {
+    writeFileSync(origin + '/error-codes.yaml', stringify(table));
+    const bad = publish();
+    assert.throws(() => sync(root, bad, consumer + '/contracts'), reason);
+    assert.equal(load(null, consumer + '/contracts').metadata.commit, revision);
+  }
+  writeFileSync(origin + '/error-codes.yaml', stringify(next));
+  doc.paths['/extra'].get.responses = {};
+  writeFileSync(origin + '/openapi.yaml', stringify(doc));
+  const malformed = publish();
+  assert.throws(() => sync(root, malformed, consumer + '/contracts'), /extra/);
 });
 
 test('双向覆盖、权限、参数、状态和错误码漂移均被拒绝', () => {
