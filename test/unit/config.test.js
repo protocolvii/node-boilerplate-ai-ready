@@ -1,4 +1,5 @@
 import { blacklistKeys, createRedis } from '../../src/lib/auth/blacklist.js';
+import { createPool } from '../../src/lib/db/index.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
@@ -77,7 +78,7 @@ test('按环境选择日志级别并校验覆盖值和目录', () => {
   assert.match(result.stderr, /LOG__LEVEL/);
 });
 
-test('数据库配置成组校验，读取文件凭证', () => {
+test('数据库配置成组校验，读取文件凭证', async () => {
   const input = {
     ...env,
     DB__HOST: '127.0.0.1',
@@ -88,6 +89,22 @@ test('数据库配置成组校验，读取文件凭证', () => {
   };
   const { db } = loadConfig(input);
   assert.ok(Object.isFrozen(db));
+  for (const [field, fallback] of Object.entries({
+    statement_timeout: 5000,
+    lock_timeout: 3000,
+    idle_in_transaction_session_timeout: 10000
+  })) {
+    const key = 'DB__' + field.toUpperCase() + '_MS';
+    assert.equal(db[field], fallback);
+    for (const value of ['', '0', '2147483648'])
+      assert.throws(() => loadConfig({ ...input, [key]: value }), new RegExp(key));
+    const pool = createPool(loadConfig({ ...input, [key]: '123' }).db);
+    try {
+      assert.equal(pool.options[field], 123);
+    } finally {
+      await pool.end();
+    }
+  }
   assert.equal(db.max, 10);
   assert.equal(db.port, 5432);
   assert.match(db.password, /node-boilerplate/);

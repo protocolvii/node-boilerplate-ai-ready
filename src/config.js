@@ -52,7 +52,22 @@ export function databaseConfig(env) {
   const user = required(env, 'DB__USER');
   const max = integer(env, 'DB__POOL_MAX', 1000, 10);
   const password = passwordFile(env, 'DB__PASSWORD_FILE');
-  return Object.freeze({ host, port, database, user, max, password });
+  return Object.freeze({
+    host,
+    port,
+    database,
+    user,
+    max,
+    statement_timeout: integer(env, 'DB__STATEMENT_TIMEOUT_MS', 2147483647, 5000),
+    lock_timeout: integer(env, 'DB__LOCK_TIMEOUT_MS', 2147483647, 3000),
+    idle_in_transaction_session_timeout: integer(
+      env,
+      'DB__IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS',
+      2147483647,
+      10000
+    ),
+    password
+  });
 }
 
 export function loadConfig(env = process.env) {
