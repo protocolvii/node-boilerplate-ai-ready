@@ -64,6 +64,8 @@ export function inspect(doc, routes, project) {
   const json = node => node.content['application/json'].schema;
   for (const [path, item] of Object.entries(doc.paths)) {
     assert.match(path, /^\//);
+    // 健康探针属于运维端点，不参与业务契约对照。
+    if (path.startsWith('/health/')) continue;
     for (const [method, op] of Object.entries(item)) {
       if (['parameters', 'description', 'summary'].includes(method)) continue;
       assert.match(method, /^(get|put|post|delete|patch|head|options|trace)$/);

@@ -15,7 +15,7 @@ export async function inventory() {
   const app = buildApp({ config: config() });
   const routes = new Map();
   app.addHook('onRoute', ({ method, url, config, schema, handler }) => {
-    if (method === 'HEAD' || (method === 'GET' && url === '/health/live')) return;
+    if (method === 'HEAD' || url === '/health/live' || url === '/health/ready') return;
     const key = method + ' ' + url.replace(/:(\w+)/g, '{$1}');
     const { operationId, scope } = config;
     assert.ok(operationId && !routes.has(operationId), key + ' 缺失或重复 operationId');

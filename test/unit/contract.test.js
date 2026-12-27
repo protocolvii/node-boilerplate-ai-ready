@@ -19,7 +19,7 @@ import { load, sync } from '../../scripts/contract/files.js';
 
 // 示例只覆盖内置操作，未接入契约的项目可以独立新增其他业务路由。
 const registered = await inventory();
-const routes = new Map(['ready', ...Object.keys(baseline)].map(id => [id, registered.get(id)]));
+const routes = new Map(Object.keys(baseline).map(id => [id, registered.get(id)]));
 const read = file => parse(readFileSync(file, 'utf8'));
 const fixture = 'test/fixtures/origin';
 const project = read('contracts/error-codes.yaml');

@@ -55,7 +55,7 @@ npm run verify
 
 参考 [角色示例](../test/fixtures/origin/CONTRACT.yaml)。draft 仅预检。业务决定明确、跨端无已知冲突、验收可复现、影响范围和授权明确后，由源维护者确认 frozen、tag 和 scope（冻结的 operationId 数组）。工具不会自动冻结。变更时先用 `npm run contract:inspect` 对比上次提交，核对新增、删除、改名、共享组件和受影响的冻结操作，按域局部修改。
 
-路由必须按业务域拆成 src/routes/health.js、authorizations.js、user.js 等，index.js 只做显式注册。业务路由 config 声明唯一 operationId 和 scope，公开操作用 null。鉴权仍由 controller 首行显式执行。检查启用鉴权的 Fastify 实际路由，排除存活检查和自动 HEAD。OpenAPI 3.1 的 security 使用空数组或 bearer 角色数组。
+路由必须按业务域拆成 src/routes/health.js、authorizations.js、user.js 等，index.js 只做显式注册。业务路由 config 声明唯一 operationId 和 scope，公开操作用 null。鉴权仍由 controller 首行显式执行。检查启用鉴权的 Fastify 实际路由，排除健康探针（/health/live、/health/ready）和自动 HEAD——健康探针属运维端点，不进业务契约，契约里写了也不参与对照。OpenAPI 3.1 的 security 使用空数组或 bearer 角色数组。
 
 `npm run check` 含静态契约检查。`npm run test:contract` 在已接入时串行运行真实集成套件，需 Docker 和 dbmate。`npm run verify` 无论角色均运行静态、单元、HTTP、覆盖率及集成检查，复用同一轮集成做契约对照。单跑业务验收用 `npm run test:integration`。测试库的锁、身份校验与清表见[数据库约定](database.md)。
 
