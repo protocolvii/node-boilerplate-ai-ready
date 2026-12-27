@@ -7,10 +7,10 @@
 5. 按[测试分层](testing.md)补例。局部运行 `npm run test:http` 和相应单测，涉及 SQL 时跑 `npm run test:integration`。同步错误码、已授权的契约资料与[实现记录](templates/implementation.md)。契约变更另跑 `npm run test:contract`。
 6. 跑 `npm run verify`，检查 `git diff --check` 和新增文件，排除秘密和无关格式改动。按[记录模板](templates/devlog.md)留下依据、风险和下一步。停止自己启动的服务，独占的开发依赖可用 `npm run deps:down` 停止。
 
-## 后端独立开发（origin）
+## 本仓维护契约（origin）
 
-独立业务默认由后端维护。初始化时在决策记录和 README 确认归属，运行 `npm run contract:init` 并填写来源。按 operationId 手写 OpenAPI、业务规则和验收例子，再开发路由、实现与测试。一次变更交付契约和接口文档，在实现记录引用对应版本。
+确认本仓是唯一源后，在未接入的工作区运行 `npm run contract:init` 并填写来源。按 operationId 手写 OpenAPI、业务规则和验收例子，再开发路由、实现与测试。一次变更交付契约和接口文档，在实现记录引用对应版本。
 
-## 前端已有契约（upstream）
+## 已有外部契约（upstream）
 
-先确认前端是唯一源，按[同步流程](contract-development.md)核实提交并接收。按差异补本地实现、测试与文档引用。规则有误时回源修订后重同步。项目码变化要运行 `npm run error-codes:generate`。两种流程合入前均运行 `npm run contract:check`、`npm run test:contract` 和 `npm run verify`。
+先确认外部仓库是唯一源，按[同步流程](contract-development.md)核实提交并接收。按差异补本地实现、测试与文档引用。规则有误时回源修订后重同步。项目码变化要运行 `npm run error-codes:generate`。两种流程合入前均运行 `npm run contract:check`、`npm run test:contract` 和 `npm run verify`。

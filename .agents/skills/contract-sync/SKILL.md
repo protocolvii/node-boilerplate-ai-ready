@@ -7,7 +7,7 @@ description: 用于只读审查、接收快照、版本对照及维护本仓契�
 
 ## 输入检查
 
-初始化时核对 README、决策记录和角色声明，最迟在首个正式业务接口前确认。契约默认从前端开始（前端 origin、后端 upstream），纯后端独立项目用 origin，原型或内部服务可无契约。获准新建 origin 时用 `npm run contract:init`，填写实际来源。
+核对 README、DECISIONS.md 和 contracts/CONTRACT.yaml（如有），按项目决策和实际声明执行。归属未确认或记录冲突时，先核实，不自行选择角色。获准新建 origin 时用 `npm run contract:init`，填写实际来源。
 
 读[契约开发](../../../docs/contract-development.md)和[角色说明](../../../contracts/README.md)。先跑 `npm run contract:inspect`，核对来源、版本、冻结范围和操作差异。区分只读、接收和实现对照授权。
 
