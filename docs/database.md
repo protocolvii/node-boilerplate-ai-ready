@@ -25,7 +25,7 @@ dbmate --version
 
 服务层用 `transaction(pool, async client => …)` 划定事务，所有参与的 model 共用该 client。普通查询用 pool.query，值用 $1 等参数绑定。不得隐式嵌套事务。失败回滚并释放连接，回滚失败时丢弃连接。唯一冲突可用 isUniqueViolation 识别。
 
-初始迁移仅创建 app schema。表名显式限定为 app 下的 snake_case 名称。普通对象使用 identity 整数 id、原生 uuid、UTC 时间语义的 timestamptz 和 is_del。bigint 转换前检查安全范围。使用 pk_、uk_、idx_、ck_ 前缀，软删唯一约束用部分唯一索引 WHERE is_del = 0。注释表、关键字段和状态，不建物理外键。
+初始迁移仅创建 app schema。表名显式限定为 app 下的 snake_case 名称，统一用单数。同一领域的表以领域名开头、下划线连接：主表就叫领域名（device），从表 device_ 前缀（device_cate、device_log），不要混用复数。外键列名与表名对齐，取 <表名>_id（device_id、device_cate_id）。普通对象使用 identity 整数 id、原生 uuid、UTC 时间语义的 timestamptz 和 is_del。bigint 转换前检查安全范围。使用 pk_、uk_、idx_、ck_ 前缀，软删唯一约束用部分唯一索引 WHERE is_del = 0。注释表、关键字段和状态，不建物理外键。
 
 1. 用 `npm run db:new -- create_example` 创建 UTC 时间戳迁移。一次只处理一组变化。不可逆操作写清数据影响与恢复方案。
 2. 用 `npm run db:migrate` 应用到已启动的开发容器，`npm run db:status` 确认 Pending 为 0。仅对确认可逆且数据可恢复的最后一条迁移执行 `npm run db:rollback`。
