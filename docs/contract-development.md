@@ -39,6 +39,8 @@ npm run verify
 
 只同步 openapi.yaml、error-codes.yaml、modules 和 examples 下的单层 Markdown 及 CONTRACT.yaml。内置模块要求 modules/auth.md 和 examples/auth.md。同步只校验源文件完整性、格式、角色、来源、锁及项目码兼容性，允许先接收尚未实现的操作。新增项目码须名称和号码唯一且避开系统保留范围。已有项改义、改号、删除或号码冲突会列出差异并停止，受管文件删除也需回源协调，禁止自动重编号。同步后更新生成物。实现一致性由 contract:check 与 test:contract 在合入前把关。系统码沿用 docs/system-error-codes.json，生成物按 README 检查。不要在 source 里写入凭据。
 
+同步时先在同级临时目录写入完整快照并回读校验，再将旧目录移到临时目录的 previous 并把新目录移入原位。切换失败时恢复旧目录，可直接重试。两次改名之间路径短暂不可用，避免并发读写。若进程被强杀且 contracts 缺失，确认同步已停止后将 .contract-sync-*/previous 移回 contracts，再运行 `npm run contract:inspect`。
+
 同步校验源声明的 tag（如有）指向所选 commit，记录来源、版本、完整 commit、pulled_at 和 SHA-256。离线检查覆盖文件内容与声明元数据，Git 基线额外防止撤销只读角色、更换来源或同一提交换锁。摘要不证明来源身份。合入前从可信源复核提交与 tag，审查锁文件变化。默认与 HEAD 对比，CI 设置 CONTRACT_BASE 为合入前提交。远程不可用时明确记录未核验。
 
 ## 契约 YAML

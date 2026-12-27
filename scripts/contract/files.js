@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
+  cpSync,
+  mkdtempSync,
+  rmSync,
   existsSync,
   readFileSync,
   readdirSync,
@@ -85,7 +88,7 @@ export function load(routes, dir = 'contracts') {
   }
   return validate(files, routes);
 }
-export function sync(repo, revision, dir = 'contracts') {
+export function sync(repo, revision, dir = 'contracts', rename = renameSync) {
   assert.match(revision, /^[a-f0-9]{40}$/);
   const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' });
   const files = {};
@@ -128,11 +131,29 @@ export function sync(repo, revision, dir = 'contracts') {
   files[role] = JSON.stringify(lock);
   lock.sha256 = digest(files);
   files[role] = JSON.stringify(lock, null, 2) + '\n';
-  validate(files, null);
-  for (const name of [...Object.keys(files).filter(n => n !== role), role]) {
-    const path = join(dir, name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path + '.tmp', files[name], { flag: 'wx' });
-    renameSync(path + '.tmp', path);
+  const workspace = mkdtempSync(join(dirname(dir), '.contract-sync-'));
+  const staged = join(workspace, 'next');
+  const backup = join(workspace, 'previous');
+  try {
+    // 保留 README 等非托管文件，托管文件只在暂存副本中重建。
+    cpSync(dir, staged, { recursive: true, verbatimSymlinks: true });
+    for (const [name, content] of Object.entries(files)) {
+      const path = join(staged, name);
+      mkdirSync(dirname(path), { recursive: true });
+      if (Object.hasOwn(old, name)) rmSync(path);
+      writeFileSync(path, content, { flag: 'wx' });
+    }
+    validate(read(staged), null, parse(old['error-codes.yaml']));
+    rename(dir, backup);
+    try {
+      rename(staged, dir);
+    } catch (error) {
+      rename(backup, dir);
+      throw error;
+    }
+    rmSync(backup, { recursive: true });
+  } finally {
+    // 回滚本身失败时保留原目录供恢复。
+    if (!existsSync(backup)) rmSync(workspace, { recursive: true, force: true });
   }
 }

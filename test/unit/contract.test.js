@@ -4,6 +4,7 @@ import test from 'node:test';
 import { stringify } from 'yaml';
 import { execFileSync } from 'node:child_process';
 import {
+  renameSync,
   copyFileSync,
   cpSync,
   readFileSync,
@@ -108,7 +109,22 @@ test('锁定 Git 快照，拒绝项目码冲突、内容及来源漂移', async 
     });
   writeFileSync(origin + '/error-codes.yaml', stringify(next));
   const revision = publish();
+  const target = consumer + '/contracts';
+  writeFileSync(target + '/README.md', '本地说明');
+  let moves = 0;
+  assert.throws(
+    () =>
+      sync(root, revision, target, (from, to) => {
+        if (++moves === 2) throw new Error('目录切换失败');
+        renameSync(from, to);
+      }),
+    /目录切换失败/
+  );
+  assert.equal(moves, 3);
+  assert.equal(load(routes, target).metadata.commit, commit);
+  assert.deepEqual(read(target + '/error-codes.yaml'), project);
   run('sync', root, revision);
+  assert.equal(readFileSync(target + '/README.md', 'utf8'), '本地说明');
   assert.deepEqual(read(consumer + '/contracts/error-codes.yaml'), next);
   assert.throws(() => run('check'), /本地缺少实现 extra/);
   for (const [table, reason] of [
