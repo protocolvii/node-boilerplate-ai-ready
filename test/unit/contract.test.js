@@ -336,3 +336,46 @@ test('隔离项目新增业务域无需修改内置草稿，接入后全量对�
   writeFileSync(route, source);
   assert.throws(check, /fixture-devices 禁止 contract:false/);
 });
+
+test('任意路径参数、重复查询、必填头与可选字段按契约校验', async () => {
+  const { checkParameters } = await import('../helpers/contract.js');
+  const doc = document();
+  doc.paths['/teams/{team}/items/{item_id}'] = {
+    get: {
+      ...structuredClone(doc.paths['/user'].get),
+      operationId: 'readItem',
+      parameters: [
+        { in: 'path', name: 'team', required: true, schema: { type: 'string', const: 'a b' } },
+        { in: 'path', name: 'item_id', required: true, schema: { type: 'integer', minimum: 1 } },
+        {
+          in: 'query',
+          name: 'tag',
+          required: true,
+          schema: { type: 'array', items: { type: 'integer' } }
+        },
+        { in: 'query', name: 'active', schema: { type: 'boolean' } },
+        {
+          in: 'header',
+          name: 'x-region',
+          required: true,
+          schema: { type: 'string', enum: ['east'] }
+        }
+      ]
+    }
+  };
+  const ops = inspect(doc, null, project);
+  const input = { url: '/teams/a%20b/items/2?tag=1&tag=2', headers: { 'X-Region': 'east' } };
+  const check = overrides => checkParameters(ops, { ...input, ...overrides });
+  assert.equal(check().key, 'GET /teams/{team}/items/{item_id}');
+  check({ query: { active: true } });
+  for (const changes of [
+    { headers: {} },
+    { headers: { 'x-region': 'west' } },
+    { query: { active: 'x' } },
+    { query: { tag: 'x' } },
+    { url: '/teams/a%20b/items/2' },
+    { url: '/teams/b/items/2?tag=1' },
+    { url: '/teams/a%20b/items/0?tag=1' }
+  ])
+    assert.throws(() => check(changes));
+});

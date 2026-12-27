@@ -57,15 +57,15 @@ npm run verify
 
 参考 [角色示例](../test/fixtures/origin/CONTRACT.yaml)。draft 仅预检。业务决定明确、跨端无已知冲突、验收可复现、影响范围和授权明确后，由源维护者确认 frozen、tag 和 scope（冻结的 operationId 数组）。工具不会自动冻结。变更时先用 `npm run contract:inspect` 对比上次提交，核对新增、删除、改名、共享组件和受影响的冻结操作，按域局部修改。
 
-路由必须按业务域拆成 src/routes/health.js、authorizations.js、user.js 等，index.js 只做显式注册。业务路由 config 声明唯一 operationId 和 scope，公开操作用 null。鉴权仍由 controller 首行显式执行。检查启用鉴权的 Fastify 实际路由，排除健康探针（/health/live、/health/ready）和自动 HEAD——健康探针属运维端点，不进业务契约，契约里写了也不参与对照。后端自有、不需要写进业务契约的端点（如 `GET /hello` 这类探测/示例接口）在路由 config 里写 `contract: false`：契约对照双向忽略它，前端契约不需要声明，同步不会因它失败。OpenAPI 3.1 的 security 使用空数组或 bearer 角色数组。
+路由必须按业务域拆成 src/routes/health.js、authorizations.js、user.js 等，index.js 只做显式注册。业务路由 config 声明唯一 operationId 和 scope，公开操作用 null。鉴权仍由 controller 首行显式执行。检查 full 模式实际路由，排除自动 HEAD。仅[白名单](../scripts/contract/routes.js)中的 GET /health/live、GET /health/ready 和后端示例 GET /hello 双向忽略。普通业务路由禁止 `contract: false`，在 full 分支外注册。OpenAPI 3.1 的 security 使用空数组或 bearer 角色数组。
 
 `npm run check` 含静态契约检查。`npm run test:contract` 在已接入时串行运行真实集成套件，需 Docker 和 dbmate。`npm run verify` 无论角色均运行静态、单元、HTTP、覆盖率及集成检查，复用同一轮集成做契约对照。单跑业务验收用 `npm run test:integration`。测试库的锁、身份校验与清表见[数据库约定](database.md)。
 
 ## 检查边界
 
-静态检查覆盖方法、路径、参数名与必填、身份、成功状态和错误码。支持文档内组件引用，Schema 用 Ajv 2020，禁止默认值、转换和删除字段。错误结构显式声明必填 errcode 和 errmsg，按状态使用 const 或 enum。系统和项目码不得混用。测试对五个操作的 JSON 请求、会话 UUID、真实响应和空体逐次检查。注销和改密沿用已实现的 204 空体，与规划 v3 第 12.1 节的 200 空体有差异。
+静态检查覆盖方法、路径、参数名与必填、身份、成功状态和错误码。支持文档内组件引用，Schema 用 Ajv 2020，禁止默认值、转换和删除字段。错误结构显式声明必填 errcode 和 errmsg，按状态使用 const 或 enum。系统和项目码不得混用。[契约助手](../test/helpers/contract.js)按方法与路径段匹配，静态段优先。支持任意命名的完整路径段、URL 或 inject 的 query 参数和大小写不敏感的 header，校验必填与可选值。按参数 Schema 反序列化后校验，JSON 请求体不转换。响应核对状态和 JSON，注销与改密检查 204 空体。
 
-业务规则由人审查，验收例子 A1–A5 对应 test/integration/auth.test.js 中的登录、并发刷新、跨会话、撤销失败与改密失败用例。新增操作时同步补充域规格、独立数据和副作用断言，扩展 test/helpers/contract.js 的请求参数提取。工具不执行任意 Markdown，也不证明两个 Schema 对所有输入等价。
+业务规则由人审查，验收例子 A1–A5 对应 test/integration/auth.test.js 中的登录、并发刷新、跨会话、撤销失败与改密失败用例。新增操作时同步补充域规格、独立数据和副作用断言，新参数序列化方式须先扩展助手并补正反例。工具不执行任意 Markdown，也不证明两个 Schema 对所有输入等价。
 
 ## 审查与写入边界
 

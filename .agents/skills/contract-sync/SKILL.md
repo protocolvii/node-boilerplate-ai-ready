@@ -7,7 +7,7 @@ description: 用于只读审查、接收快照、版本对照及维护本仓契�
 
 ## 输入检查
 
-核对 README、DECISIONS.md 和 contracts/CONTRACT.yaml（如有），按项目决策和实际声明执行。归属未确认或记录冲突时，先核实，不自行选择角色。获准新建 origin 时用 `npm run contract:init`，填写实际来源。
+按[项目初始化](../../../docs/development.md#项目初始化)核实整仓归属，冲突或未定时暂停依赖该选择的操作。
 
 读[契约开发](../../../docs/contract-development.md)和[角色说明](../../../contracts/README.md)。先跑 `npm run contract:inspect`，核对来源、版本、冻结范围和操作差异。区分只读、接收和实现对照授权。
 

@@ -110,7 +110,11 @@ export function inspect(doc, routes, project) {
         }
         const index = param.in + ':' + name;
         assert.ok(!params.has(index), index);
-        params.set(index, { ...param, check: compile(param.schema) });
+        params.set(index, {
+          ...param,
+          schema: resolve(param.schema),
+          check: compile(param.schema)
+        });
       }
       for (const [, name] of path.matchAll(/\{([^}]+)\}/g))
         assert.ok(params.has('path:' + name), name);
