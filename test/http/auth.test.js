@@ -48,7 +48,15 @@ test('控制器成功响应及日志排除凭证', async t => {
   const redis = {
     isReady: true,
     mGet: async () => ['1', null],
-    multi: () => ({ set() {}, async exec() {} })
+    multi: () => ({
+      set() {
+        return this;
+      },
+      pExpireAt() {},
+      async exec() {
+        return ['OK', 1];
+      }
+    })
   };
   const app = buildApp({ config: config(), db, redis, logger: logs.logger });
   t.after(() => app.close());

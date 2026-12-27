@@ -6,6 +6,8 @@ const ready = 'auth:ready';
 const key = jti => 'auth:revoked:' + jti;
 export function createRedis({ password, ...socket }, logger) {
   const redis = createClient({
+    RESP: 2,
+    disableClientInfo: true,
     socket: { ...socket, connectTimeout: 3000 },
     password,
     disableOfflineQueue: true,
@@ -23,17 +25,21 @@ export async function restore(db, redis) {
       'SELECT access_jti, access_exp FROM app.authorizations_blacklist WHERE access_exp>clock_timestamp()'
     );
     // 同一个脚本最后才发布可用标记。重启丢失全部键时重新恢复。
-    await redis.eval(
+    const now = Date.now();
+    const active = rows.filter(row => row.access_exp.getTime() > now);
+    const result = await redis.eval(
       `
  for i=2,#KEYS do
-   redis.call('SET',KEYS[i],'1','PXAT',ARGV[i-1])
+   assert(redis.call('SET',KEYS[i],'1').ok == 'OK')
+   assert(redis.call('PEXPIREAT',KEYS[i],ARGV[i-1]) == 1)
  end
  return redis.call('SET',KEYS[1],'1')`,
       {
-        keys: [ready, ...rows.map(row => key(row.access_jti))],
-        arguments: rows.map(row => String(row.access_exp.getTime()))
+        keys: [ready, ...active.map(row => key(row.access_jti))],
+        arguments: active.map(row => String(row.access_exp.getTime()))
       }
     );
+    if (result !== 'OK') throw new AppError(codes.SERVICE_UNAVAILABLE);
   });
 }
 
@@ -65,12 +71,20 @@ export async function revoke(client, redis, rows) {
   }
   // 先写缓存再提交。提交结果不明时保留拒绝，禁止删除可能已经生效的撤销。
   try {
+    const now = Date.now();
+    const active = rows.filter(row => row.access_exp.getTime() > now);
+    if (!active.length) return;
     const batch = redis.multi();
-    for (const row of rows)
-      batch.set(key(row.access_jti), '1', {
-        expiration: { type: 'PXAT', value: row.access_exp.getTime() }
-      });
-    await batch.exec();
+    for (const row of active) {
+      const name = key(row.access_jti);
+      batch.set(name, '1').pExpireAt(name, row.access_exp.getTime());
+    }
+    const replies = await batch.exec();
+    if (
+      replies.length !== active.length * 2 ||
+      replies.some((reply, i) => reply !== (i % 2 === 0 ? 'OK' : 1))
+    )
+      throw new Error('撤销缓存写入失败');
   } catch {
     throw new AppError(codes.SERVICE_UNAVAILABLE);
   }
