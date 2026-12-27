@@ -19,6 +19,7 @@
 
 | 方法与 URL                        | operationId    | controller     | service        | model 示例            |
 | --------------------------------- | -------------- | -------------- | -------------- | --------------------- |
+| GET /hello                        | hello          | hello          | hello          | 无                    |
 | GET /user                         | current        | current        | current        | user.profile          |
 | PUT /user/password                | changePassword | changePassword | changePassword | user.setPassword      |
 | POST /authorizations              | login          | login          | login          | authorizations.insert |

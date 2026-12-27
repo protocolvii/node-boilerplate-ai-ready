@@ -5,6 +5,28 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/hello": {
+      "get": {
+        "operationId": "hello",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "问候",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["msg"],
+                  "properties": { "msg": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
     "/authorizations": {
       "post": {
         "operationId": "login",

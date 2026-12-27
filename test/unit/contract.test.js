@@ -13,13 +13,12 @@ import {
   mkdirSync
 } from 'node:fs';
 import { temporary } from '../helpers/logging.js';
-import { baseline, inventory } from '../../scripts/contract/routes.js';
+import { inventory } from '../../scripts/contract/routes.js';
 import { inspect } from '../../scripts/contract/openapi.js';
 import { load, sync } from '../../scripts/contract/files.js';
 
 // 示例只覆盖内置操作，未接入契约的项目可以独立新增其他业务路由。
-const registered = await inventory();
-const routes = new Map(Object.keys(baseline).map(id => [id, registered.get(id)]));
+const routes = await inventory();
 const read = file => parse(readFileSync(file, 'utf8'));
 const fixture = 'test/fixtures/origin';
 const project = read('contracts/error-codes.yaml');
