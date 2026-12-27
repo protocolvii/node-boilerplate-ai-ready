@@ -4,7 +4,7 @@
 
 ## 本地启动
 
-准备 Node.js 22.23.2、npm、Docker Compose 和[独立安装的 dbmate 2.39.0](docs/database.md)。在仓库根目录运行以下命令。
+准备 Node.js 22.23.2、npm、Docker Compose 和[独立安装的 dbmate 2.39.0](docs/database.md)。新建或接手项目时，先按[项目初始化](docs/development.md#项目初始化)确认契约归属和鉴权模式。以下命令在仓库根目录执行，运行 `dev:setup` 后、启动依赖前在 .env.local 核对 `AUTH__MODE`。
 
 ```sh
 npm ci

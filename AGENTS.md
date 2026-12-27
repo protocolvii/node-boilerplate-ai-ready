@@ -23,6 +23,7 @@
 
 ## 硬约束
 
+- 新建或接手项目时，先按[项目初始化](docs/development.md#项目初始化)确认整仓契约归属和 `AUTH__MODE`，将选择与理由记入 DECISIONS.md。未定时不自行选择或覆盖已有配置，未接入且归属未定时保持无契约。
 - 开发业务前确认整仓契约归属并核对 README 与决策记录。接口变更同步实现、测试、接口文档和已接入契约，upstream 仅回源同步。
 
 - 一个域一个路由文件，显式注册 operationId 和 scope，不扫描目录。routes → controller → service → model。controller 不写 SQL，service 不接收完整请求，model 不处理 HTTP。跨域只调公开 service（含 [accounts](src/api/user/accounts.js)）。

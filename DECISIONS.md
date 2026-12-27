@@ -2,11 +2,12 @@
 
 技术基线见[开发约定](AGENTS.md)。后续从[未决队列](docs/decisions/OPEN.md)转入获批事项，逐项保留编号、确认依据、日期、适用范围、取舍和重审条件。
 
-## 契约归属记录模板
+## 项目初始化记录模板
 
 项目初始化时填写，最迟在首个正式业务接口开发前确认。脚手架当前无契约。
 
 - 编号、日期、确认人及依据
 - 整仓契约归属（origin / upstream / 无契约）及选择理由
-- 唯一来源、维护者、版本与 README 交付入口，接入后核对 contracts/CONTRACT.yaml
+- 鉴权模式 AUTH__MODE（disabled / verify / full）及选择理由，不记录密钥或连接凭据
+- 接入契约时填写唯一来源、维护者、版本与 README 交付入口，接入后核对 contracts/CONTRACT.yaml
 - 重审条件、移交基线与受影响消费者

@@ -1,5 +1,33 @@
 # 从空工作区到业务模块
 
+## 项目初始化
+
+新建或接手项目时，先核对 [README](../README.md)、[决策记录](../DECISIONS.md)、现有角色声明和本地配置。向项目负责人确认以下两项独立选择，将结论和理由记入决策记录。未定项标明待确认，已有记录与实际状态冲突时先核实，不覆盖已有声明或配置。
+
+### 契约归属
+
+安装依赖后运行 `npm run contract:inspect`。在项目 README 标明归属、维护者和文档入口，最迟在首个正式业务接口开发前确认归属。
+
+- **无契约**。未接入且归属未定时默认保持无契约，不猜测上下游，不创建 contracts/CONTRACT.yaml。
+- **origin**。确认是独立后端项目、由本仓维护契约后，运行 `npm run contract:init` 创建草稿，在 contracts/CONTRACT.yaml 填写实际 source。
+- **upstream**。确认已有外部权威契约后，按[同步流程](contract-development.md)运行 `npm run contract:sync -- <源仓库> <commit>`。使用已核实的本地源仓库路径和完整的 40 位提交号，源提交须声明 origin。
+
+无契约与 origin 可双向切换。初始化不会覆盖已有声明或草稿。确认退出 origin 后，移除 contracts/CONTRACT.yaml，并将 openapi.yaml、modules/ 和 examples/ 移出 contracts/，保留 error-codes.yaml。仅删除声明会因残留契约文件而检查失败。
+
+同步命令禁止直接用 upstream 覆盖 origin。已有 upstream 只能从同一来源重新同步，基线检查禁止更换来源或移除只读角色。确需迁移时按[移交流程](contract-development.md)单独审批并保留原基线，不得手改声明、快照或锁绕过检查。
+
+### 鉴权模式
+
+按[鉴权说明](authentication.md)确认服务职责。将确认的 `AUTH__MODE` 写入 `.env.local`，再运行 `npm run dev:setup` 补齐配置。新工作区未指定模式时，初始化脚本会写入 `full`。决策记录只写模式和理由，不提交本地配置或凭据。
+
+- `disabled` 无登录，不启动鉴权用的 Redis。
+- `verify` 用于外挂服务，只校验已有令牌，需要签发方的两把密钥和同一 Redis。
+- `full` 由本服务提供登录、令牌签发和撤销，需要 Redis，首次使用时初始化管理员。
+
+省略 `AUTH__MODE` 时，[配置解析](configuration.md)在存在任意 `AUTH__` 或 `REDIS__` 配置项时推断为 `full`，两类都没有时推断为 `disabled`。接手时仍需确认实际需求。
+
+## 开发步骤
+
 1. 按 [README](../README.md) 安装工具、初始化配置、启动依赖并迁移。启动服务，核对存活响应与请求标识。需要登录时按[鉴权说明](authentication.md)初始化管理员。已有工作区先检查 `git status --short` 和 `npm run db:status`。
 2. 查看[未决事项](decisions/OPEN.md)和[实现记录](impl/)。运行 `npm run contract:inspect`，按[契约角色](contract-development.md)确定可写范围。无契约时从已确认需求提取成功、失败和副作用各一例。
 3. 按[接口规范](api-conventions.md)列出方法、路径、操作名、身份、归属、字段、排序和错误。优先扩展同一业务域。需要改表时先按[迁移模板](templates/migration.md)核对授权和旧数据。
