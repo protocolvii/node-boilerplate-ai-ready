@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createPool, transaction } from '../../src/lib/db/index.js';
 
@@ -103,6 +104,21 @@ async function orderTargets(client, targets) {
   }
   targets.forEach(visit);
   return ordered;
+}
+
+export async function assertResetTables(pool) {
+  const policy = fixtures.get(pool)?.policy ?? ownership;
+  const excluded = policy.shared
+    ? [policy.table, 'app.' + policy.service + '_external_baseline']
+    : [];
+  const { rows } = await pool.query(
+    "SELECT 'app.' || tablename AS name FROM pg_tables WHERE schemaname='app'"
+  );
+  const actual = rows.map(row => row.name).filter(name => !excluded.includes(name));
+  const expected = policy.shared
+    ? [...policy.owned, ...policy.external].map(name => 'app.' + name)
+    : standalone;
+  assert.deepEqual(new Set(actual), new Set(expected), 'app 业务表与测试清表清单不一致');
 }
 
 export async function resetDatabase(pool) {

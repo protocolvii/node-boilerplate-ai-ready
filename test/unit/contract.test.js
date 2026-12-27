@@ -333,4 +333,6 @@ test('隔离项目新增业务域无需修改内置草稿，接入后全量对�
   run(process.execPath, 'scripts/contract/init.js');
   const check = () => run(process.execPath, 'scripts/contract.js', 'check');
   assert.throws(check, /契约缺少路由/);
+  writeFileSync(route, source);
+  assert.throws(check, /fixture-devices 禁止 contract:false/);
 });

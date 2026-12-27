@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { dbmate } from '../../scripts/dbmate.js';
 import { ownership } from '../../scripts/ownership.js';
 import test, { after, beforeEach } from 'node:test';
-import { createTestDatabase, resetDatabase } from '../helpers/database.js';
+import { createTestDatabase, resetDatabase, assertResetTables } from '../helpers/database.js';
 import { checkDatabase, isUniqueViolation, transaction } from '../../src/lib/db/index.js';
 import { buildApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config.js';
@@ -16,6 +16,7 @@ await pool.query(
   'CREATE TEMP TABLE reset_fixture(id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, label text UNIQUE)'
 );
 beforeEach(() => resetDatabase(pool));
+test('app 业务表与清表清单一致', async () => assertResetTables(pool));
 const insert = async (client, label) =>
   (await client.query('INSERT INTO pg_temp.reset_fixture(label) VALUES ($1) RETURNING id', [label]))
     .rows[0].id;

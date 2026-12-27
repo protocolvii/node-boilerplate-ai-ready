@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { temporaryDatabase, resetDatabase } from '../helpers/database.js';
+import { temporaryDatabase, resetDatabase, assertResetTables } from '../helpers/database.js';
 import { validateOwnership } from '../../scripts/ownership.js';
 import { dbmate, dumpSchema } from '../../scripts/dbmate.js';
 import { prepareLocal } from '../../scripts/local-baseline.js';
@@ -135,7 +135,9 @@ DROP TABLE app.device;`
     });
   const result = release();
   assert.equal(result.status, 0, result.stderr);
+  await assertResetTables(pool);
   await pool.query('CREATE TABLE app.undeclared(id integer)');
+  await assert.rejects(assertResetTables(pool), /清表清单/);
   assert.match(release().stderr, /未声明/);
   await pool.query('ALTER TABLE app.device ADD FOREIGN KEY (id) REFERENCES app.users(id)');
   await pool.query('INSERT INTO app.device VALUES (1)');

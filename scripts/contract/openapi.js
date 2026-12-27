@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import Ajv from 'ajv/dist/2020.js';
 import formats from 'ajv-formats';
 import system from '../../docs/system-error-codes.json' with { type: 'json' };
-import { baseline } from './routes.js';
+import { baseline, exemptions } from './routes.js';
 
 function pointer(doc, ref) {
   assert.match(ref, /^#\//);
@@ -64,15 +64,13 @@ export function inspect(doc, routes, project) {
   const json = node => node.content['application/json'].schema;
   for (const [path, item] of Object.entries(doc.paths)) {
     assert.match(path, /^\//);
-    // 健康探针属于运维端点，不参与业务契约对照。
-    if (path.startsWith('/health/')) continue;
     for (const [method, op] of Object.entries(item)) {
       if (['parameters', 'description', 'summary'].includes(method)) continue;
       assert.match(method, /^(get|put|post|delete|patch|head|options|trace)$/);
       const id = op.operationId;
       const key = method.toUpperCase() + ' ' + path;
       // 后端自有端点（contract:false）与健康探针：契约里写了也跳过对照。
-      if (routes?.ignored?.has(key)) continue;
+      if (exemptions.has(key)) continue;
       assert.ok(
         typeof id === 'string' && id.trim() && !operations.has(id),
         '重复或缺少 operationId ' + key

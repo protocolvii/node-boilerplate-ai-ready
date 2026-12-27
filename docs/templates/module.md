@@ -2,7 +2,15 @@
 
 直接运行仓库中的 GET /user。这个只读操作以令牌身份为唯一查询条件，无需新增表或项目码。
 
-1. [路由](../../src/routes/user.js)注册 current、ROLE_MEMBER 和 schemas.current。[总入口](../../src/routes/index.js)在启用鉴权后调用 registerUserRoutes。
+| 模式     | /health/*、/hello 和普通业务路由 | authorizations 和 user |
+| -------- | -------------------------------- | ---------------------- |
+| disabled | 注册                             | 不注册                 |
+| verify   | 注册                             | 不注册                 |
+| full     | 注册                             | 注册                   |
+
+普通业务路由必须在 full 分支之外注册。GET /hello 是后端自有示例，带 `contract: false`。只有它和两个 GET 探针可豁免，普通接口禁止照抄。
+
+1. [路由](../../src/routes/user.js)注册 current、ROLE_MEMBER 和 schemas.current。[总入口](../../src/routes/index.js)仅在 full 模式调用 registerUserRoutes。
 2. [schemas.js](../../src/api/user/schemas.js) 使用空 query 字段集，userResponse 独立供测试对照。
 3. [controller.js](../../src/api/user/controller.js) 首行 await authenticate(request)，将 context(request) 和 id 传给 service.current。
 4. [service.js](../../src/api/user/service.js) 调用 model.profile(db, id)，未查到有效员工时抛出 UNAUTHORIZED。
