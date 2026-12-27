@@ -12,7 +12,7 @@ import vector from '../fixtures/password.json' with { type: 'json' };
 
 const docker = (...args) =>
   execFileSync('docker', args, { encoding: 'utf8', timeout: 120000 }).trim();
-const project = 'node-ai-backend-image-test';
+const project = process.env.TEST_COMPOSE_PROJECT ?? 'node-ai-backend-image-test';
 const compose = (...args) =>
   docker('compose', '-p', project, '--env-file', '/dev/null', '-f', 'compose.test.yaml', ...args);
 async function until(check) {
@@ -34,7 +34,7 @@ function rows(text) {
     });
 }
 test('部署镜像', async t => {
-  assert.equal(process.env.TEST_COMPOSE_PROJECT, project);
+  assert.match(project, /^node-ai-backend-image-test-[a-z0-9_-]+$/);
   const dir = await temporary(t);
   const image = 'backend-smoke:' + randomUUID();
   docker('build', '-q', '-f', 'build/Dockerfile', '-t', image, '.');

@@ -3,12 +3,19 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { homedir, tmpdir, devNull } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createTestDatabase, resetDatabase } from '../test/helpers/database.js';
 import { dbmate, dumpEnv, normalizeDump } from './dbmate.js';
 
 const image = process.argv[2] === 'image';
-const project = image ? 'node-ai-backend-image-test' : 'node-ai-backend-test';
+const base = image ? 'node-ai-backend-image-test' : 'node-ai-backend-test';
+// 项目名带仓库目录名：同机多个副本各有独立容器、卷和锁，互不串用。
+const project =
+  base +
+  '-' +
+  basename(process.cwd())
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '-');
 process.env.TEST_COMPOSE_PROJECT = project;
 const lock = join(homedir(), '.' + project + '.lock');
 const ci = Boolean(process.env.CI);
@@ -100,9 +107,8 @@ async function main() {
   if (!match) throw new Error('测试端口映射非法');
   process.env.NODE_ENV = 'test';
   process.env.TEST_DB_PORT = match[1];
-  const redis = /^127\.0\.0\.1:(\d+)$/.exec(compose('port', 'redis', '6379'));
-  if (!redis) throw new Error('测试 Redis 端口映射非法');
-  process.env.TEST_REDIS_PORT = redis[1];
+  if (!/^127\.0\.0\.1:\d+$/.test(compose('port', 'redis', '6379')))
+    throw new Error('测试 Redis 端口映射非法');
   const dir = mkdtempSync(join(tmpdir(), 'backend-test-'));
   try {
     await prepare(dir);

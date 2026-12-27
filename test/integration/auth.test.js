@@ -13,7 +13,7 @@ import { decodeJwt } from 'jose';
 import { buildApp } from '../../src/app.js';
 import { createRedis, restore } from '../../src/lib/auth/blacklist.js';
 import { initializeAdmin } from '../../src/api/user/accounts.js';
-import { createTestDatabase, resetDatabase } from '../helpers/database.js';
+import { createTestDatabase, resetDatabase, testRedisPort } from '../helpers/database.js';
 import { config, requests } from '../helpers/auth.js';
 import { capture } from '../helpers/logging.js';
 import vector from '../fixtures/password.json' with { type: 'json' };
@@ -29,7 +29,7 @@ const compose = (...args) =>
     [
       'compose',
       '-p',
-      'node-ai-backend-test',
+      process.env.TEST_COMPOSE_PROJECT ?? 'node-ai-backend-test',
       '--env-file',
       '/dev/null',
       '-f',
@@ -39,7 +39,7 @@ const compose = (...args) =>
     { encoding: 'utf8' }
   ).trim();
 const redisPassword = 'ab'.repeat(32);
-const port = Number(process.env.TEST_REDIS_PORT);
+const port = testRedisPort();
 assert.equal(compose('port', 'redis', '6379'), '127.0.0.1:' + port);
 let redis = createRedis({ password: redisPassword, host: '127.0.0.1', port });
 after(() => {
@@ -135,9 +135,7 @@ test('并发刷新唯一成功，旧双令牌拒绝，Redis 重启恢复原到�
   assert.deepEqual(audit.rows, [{ access_jti: jti }]);
   redis.destroy();
   compose('restart', 'redis');
-  const mapping = /^127\.0\.0\.1:(\d+)$/.exec(compose('port', 'redis', '6379'));
-  assert.ok(mapping);
-  redis = createRedis({ password: redisPassword, host: '127.0.0.1', port: Number(mapping[1]) });
+  redis = createRedis({ password: redisPassword, host: '127.0.0.1', port: testRedisPort() });
   app.redis = redis;
   await redis.connect();
   assert.equal(await redis.get(key), null);

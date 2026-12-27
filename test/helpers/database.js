@@ -19,6 +19,32 @@ async function identity(client) {
     throw new Error('测试数据库身份不符');
 }
 
+export function testComposePort(service, target, env = process.env) {
+  return execFileSync(
+    'docker',
+    [
+      'compose',
+      '-p',
+      env.TEST_COMPOSE_PROJECT ?? 'node-ai-backend-test',
+      '-f',
+      'compose.test.yaml',
+      '--env-file',
+      '/dev/null',
+      'port',
+      service,
+      target
+    ],
+    { encoding: 'utf8' }
+  ).trim();
+}
+
+// 容器重启后动态映射端口会变，调用方每次连接前现查，不缓存。
+export function testRedisPort(env = process.env) {
+  const address = /^127\.0\.0\.1:(\d+)$/.exec(testComposePort('redis', '6379', env));
+  if (!address) throw new Error('测试 Redis 端口映射非法');
+  return Number(address[1]);
+}
+
 export async function createTestDatabase(env = process.env, max = 1) {
   const { TEST_DB_PORT: port } = env;
   if (
@@ -29,24 +55,7 @@ export async function createTestDatabase(env = process.env, max = 1) {
     !/^\d{1,5}$/.test(port)
   )
     throw new Error('测试数据库配置不符');
-  const address = execFileSync(
-    'docker',
-    [
-      'compose',
-      '-p',
-      env.TEST_COMPOSE_PROJECT === 'node-ai-backend-image-test'
-        ? 'node-ai-backend-image-test'
-        : 'node-ai-backend-test',
-      '-f',
-      'compose.test.yaml',
-      '--env-file',
-      '/dev/null',
-      'port',
-      'postgres',
-      '5432'
-    ],
-    { encoding: 'utf8' }
-  ).trim();
+  const address = testComposePort('postgres', '5432', env);
   if (address !== '127.0.0.1:' + port) throw new Error('测试容器端口不符');
   const pool = createPool({
     host: '127.0.0.1',

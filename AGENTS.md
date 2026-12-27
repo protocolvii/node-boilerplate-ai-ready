@@ -44,4 +44,4 @@
 
 ## 部署镜像
 
-改动[镜像](build/Dockerfile)、[集群模板](process.prod.json)、探针或退出流程时，按[部署手册](docs/deployment.md)追加 `npm run test:smoke`、`npm run test:smoke:image` 和 `npm run docker:build`。PM2 仅用于镜像，迁移单独执行。镜像冒烟仅操作专用 node-ai-backend-image-test 项目。
+改动[镜像](build/Dockerfile)、[集群模板](process.prod.json)、探针或退出流程时，按[部署手册](docs/deployment.md)追加 `npm run test:smoke`、`npm run test:smoke:image` 和 `npm run docker:build`。PM2 仅用于镜像，迁移单独执行。镜像冒烟仅操作专用 node-ai-backend-image-test-<仓库目录名> 项目。

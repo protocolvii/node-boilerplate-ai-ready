@@ -11,20 +11,9 @@ if (command === 'new') {
   if (!['migrate', 'status', 'dump', 'rollback'].includes(command))
     throw new Error('未知数据库操作');
   const compose = (...args) =>
-    execFileSync(
-      'docker',
-      [
-        'compose',
-        '-p',
-        'node-ai-backend-dev',
-        '--env-file',
-        '.env.local',
-        '-f',
-        'compose.yaml',
-        ...args
-      ],
-      { encoding: 'utf8' }
-    ).trim();
+    execFileSync('docker', ['compose', '--env-file', '.env.local', '-f', 'compose.yaml', ...args], {
+      encoding: 'utf8'
+    }).trim();
   if (db.host !== '127.0.0.1' || compose('port', 'postgres', '5432') !== '127.0.0.1:' + db.port)
     throw new Error('仅允许开发容器');
   if (command === 'status') {
