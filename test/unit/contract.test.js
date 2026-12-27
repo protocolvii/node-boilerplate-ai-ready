@@ -4,6 +4,7 @@ import test from 'node:test';
 import { stringify } from 'yaml';
 import { execFileSync } from 'node:child_process';
 import {
+  symlinkSync,
   renameSync,
   copyFileSync,
   cpSync,
@@ -14,12 +15,17 @@ import {
   mkdirSync
 } from 'node:fs';
 import { temporary } from '../helpers/logging.js';
-import { inventory } from '../../scripts/contract/routes.js';
+import { baseline, inventory } from '../../scripts/contract/routes.js';
 import { inspect } from '../../scripts/contract/openapi.js';
 import { load, sync } from '../../scripts/contract/files.js';
 
 // 示例只覆盖内置操作，未接入契约的项目可以独立新增其他业务路由。
-const routes = await inventory();
+const actual = await inventory();
+const routes = new Map(Object.keys(baseline).map(id => [id, actual.get(id)]));
+routes.ignored = actual.ignored;
+const env = { ...process.env };
+delete env.CONTRACT_BASE;
+delete env.MIGRATIONS_BASE;
 const read = file => parse(readFileSync(file, 'utf8'));
 const fixture = 'test/fixtures/origin';
 const project = read('contracts/error-codes.yaml');
@@ -105,6 +111,7 @@ test('锁定 Git 快照，拒绝项目码冲突、内容及来源漂移', async 
   const run = (...args) =>
     execFileSync(process.execPath, [process.cwd() + '/scripts/contract.js', ...args], {
       cwd: consumer,
+      env,
       stdio: 'pipe'
     });
   writeFileSync(origin + '/error-codes.yaml', stringify(next));
@@ -209,6 +216,7 @@ test('初始化 origin 草稿保留项目码与来源，拒绝覆盖已有文件
   const run = (...args) =>
     execFileSync(process.execPath, [process.cwd() + '/scripts/' + args[0], ...args.slice(1)], {
       cwd,
+      env,
       encoding: 'utf8',
       stdio: 'pipe'
     });
@@ -223,7 +231,9 @@ test('初始化 origin 草稿保留项目码与来源，拒绝覆盖已有文件
   assert.equal(metadata.mode, 'origin');
   assert.equal(metadata.status, 'draft');
   assert.equal(metadata.version, doc.info.version);
-  assert.match(run('contract.js', 'check'), /草稿预检/);
+  const check = () => run('contract.js', 'check');
+  if (actual.size === routes.size) assert.match(check(), /草稿预检/);
+  else assert.throws(check, /契约缺少路由/);
   const role = dir + '/CONTRACT.yaml';
   const original = stringify({ ...metadata, source: 'business' });
   writeFileSync(role, original);
@@ -246,4 +256,78 @@ test('后端自有端点（contract:false）与健康探针不进契约，契约
   assert.doesNotThrow(() => inspect(doc, routes, project));
   assert.ok(routes.ignored.has('GET /hello'));
   assert.ok(routes.ignored.has('GET /health/ready'));
+});
+
+test('隔离项目新增业务域无需修改内置草稿，接入后全量对照', async t => {
+  const cwd = await temporary(t);
+  const run = (cmd, ...args) =>
+    execFileSync(cmd, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' });
+  for (const file of [
+    '.agents',
+    '.env.example',
+    'build',
+    'process.prod.json',
+    'compose.yaml',
+    'compose.test.yaml',
+    '.gitignore',
+    '.prettierignore',
+    '.prettierrc',
+    'AGENTS.md',
+    'README.md',
+    'DECISIONS.md',
+    'package.json',
+    'eslint.config.js',
+    'docs',
+    'scripts',
+    'db',
+    'src',
+    'test',
+    'contracts/README.md',
+    'contracts/error-codes.yaml'
+  ]) {
+    cpSync(file, cwd + '/' + file, { recursive: true });
+  }
+  symlinkSync(process.cwd() + '/node_modules', cwd + '/node_modules', 'dir');
+  run('git', 'init', '-q');
+  run('git', 'add', 'db');
+  run(
+    'git',
+    '-c',
+    'user.name=fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    '初始迁移'
+  );
+  const entry = cwd + '/src/routes/index.js';
+  const route = cwd + '/src/routes/fixtureDevices.js';
+  cpSync('src/api/hello', cwd + '/src/api/fixtureDevices', { recursive: true });
+  const source = readFileSync('src/routes/hello.js', 'utf8')
+    .replaceAll('../api/hello/', '../api/fixtureDevices/')
+    .replace('registerHelloRoutes', 'registerDeviceRoutes')
+    .replace("'/hello'", "'/fixture-devices'")
+    .replace("'hello'", "'listFixtureDevices'");
+  writeFileSync(route, source.replace(', contract: false', ''));
+  writeFileSync(
+    entry,
+    "import { registerDeviceRoutes } from './fixtureDevices.js';\n" +
+      readFileSync(entry, 'utf8').replace(
+        '  registerHelloRoutes(app);',
+        '  registerHelloRoutes(app);\n  registerDeviceRoutes(app);'
+      )
+  );
+  run('node_modules/.bin/prettier', '--write', 'src/routes');
+  run('npm', 'run', 'check');
+  run(
+    process.execPath,
+    '--test',
+    '--test-name-pattern=初始化 origin|双向覆盖|角色缺省',
+    'test/unit/contract.test.js'
+  );
+  run(process.execPath, 'scripts/contract/init.js');
+  const check = () => run(process.execPath, 'scripts/contract.js', 'check');
+  assert.throws(check, /契约缺少路由/);
 });
