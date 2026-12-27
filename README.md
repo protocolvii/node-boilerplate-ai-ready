@@ -4,6 +4,8 @@
 
 ## 本地启动
 
+复制模板没有 Git 历史时，在项目根目录执行 `git init`，核对原始迁移，按文件暂存干净的模板，检查 `git diff --cached` 排除秘密和本地配置。由负责人确认后手动执行 `git commit -m "建立项目基线"`，禁止自动提交。已有历史沿用 HEAD，或获取可信发布提交并设置 MIGRATIONS_BASE。缺少可读基线时迁移检查失败。
+
 准备 Node.js 22.23.2、npm、Docker Compose 和[独立安装的 dbmate 2.39.0](docs/database.md)。新建或接手项目时，先按[项目初始化](docs/development.md#项目初始化)确认契约归属和鉴权模式。以下命令在仓库根目录执行，运行 `dev:setup` 后、启动依赖前在 .env.local 核对 `AUTH__MODE`。
 
 ```sh

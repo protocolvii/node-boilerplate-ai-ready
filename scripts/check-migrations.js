@@ -5,6 +5,18 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { ownership } from './ownership.js';
 const baseline = process.env.MIGRATIONS_BASE ?? 'HEAD';
 const git = (...args) => execFileSync('git', args);
+try {
+  execFileSync('git', ['rev-parse', '--verify', '--end-of-options', baseline + '^{commit}'], {
+    stdio: 'pipe'
+  });
+} catch {
+  process.stderr.write(
+    '无法读取迁移基线 ' +
+      baseline +
+      '。请确认 Git 可用并建立首次 Git 提交，或用 MIGRATIONS_BASE 指定已获取的可信提交。\n'
+  );
+  process.exit(1);
+}
 const hash = data => createHash('sha256').update(data).digest('hex');
 for (const dir of ['db/migrations', 'db/service-migrations']) {
   const shared = dir === 'db/service-migrations';

@@ -288,7 +288,10 @@ test('隔离项目新增业务域无需修改内置草稿，接入后全量对�
     cpSync(file, cwd + '/' + file, { recursive: true });
   }
   symlinkSync(process.cwd() + '/node_modules', cwd + '/node_modules', 'dir');
+  const migrations = () => run(process.execPath, 'scripts/check-migrations.js');
+  assert.throws(migrations, /首次 Git 提交.*MIGRATIONS_BASE/);
   run('git', 'init', '-q');
+  assert.throws(migrations, /首次 Git 提交.*MIGRATIONS_BASE/);
   run('git', 'add', 'db');
   run(
     'git',
