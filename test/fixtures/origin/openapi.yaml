@@ -5,6 +5,27 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/health/ready": {
+      "get": {
+        "operationId": "ready",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "依赖就绪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": { "status": { "const": "ok" } }
+                }
+              }
+            }
+          },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/authorizations": {
       "post": {
         "operationId": "login",

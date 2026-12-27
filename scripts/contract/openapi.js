@@ -97,7 +97,7 @@ export function inspect(doc, routes, project) {
           typeof name === 'string' && name && typeof (param.required ?? false) === 'boolean'
         );
         if (local) {
-          assert.ok(local.schema[field]?.properties[name], id + ' 参数 ' + name);
+          assert.ok(local.schema?.[field]?.properties[name], id + ' 参数 ' + name);
           assert.equal(
             param.required ?? false,
             local.schema[field].required?.includes(name) ?? false
@@ -117,10 +117,10 @@ export function inspect(doc, routes, project) {
         querystring: 'query',
         headers: 'header'
       }))
-        for (const name of Object.keys(local?.schema[field]?.properties ?? {}))
+        for (const name of Object.keys(local?.schema?.[field]?.properties ?? {}))
           assert.ok(params.has(location + ':' + name), name);
       const body = resolve(op.requestBody);
-      if (local) assert.equal(Boolean(body), Boolean(local.schema.body), id + ' body');
+      if (local) assert.equal(Boolean(body), Boolean(local.schema?.body), id + ' body');
       if (body) assert.equal(body.required, true);
       const request = body && compile(json(body));
       const responses = new Map();

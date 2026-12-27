@@ -19,7 +19,7 @@ import { load, sync } from '../../scripts/contract/files.js';
 
 // 示例只覆盖内置操作，未接入契约的项目可以独立新增其他业务路由。
 const registered = await inventory();
-const routes = new Map(Object.keys(baseline).map(id => [id, registered.get(id)]));
+const routes = new Map(['ready', ...Object.keys(baseline)].map(id => [id, registered.get(id)]));
 const read = file => parse(readFileSync(file, 'utf8'));
 const fixture = 'test/fixtures/origin';
 const project = read('contracts/error-codes.yaml');
@@ -180,4 +180,38 @@ test('组合及自引用按 2020-12 校验，错误给出字段路径，不转�
   assert.equal(invalid.next.value, '2');
   assert.throws(() => check({}));
   assert.throws(() => ops.get('current').responses.get(200)({ id: 1 }), /username/);
+});
+
+test('初始化 origin 草稿保留项目码与来源，拒绝覆盖已有文件', async t => {
+  const cwd = await temporary(t);
+  const dir = cwd + '/contracts';
+  setup(dir);
+  const codes = stringify({
+    ...project,
+    CUSTOM: { errcode: 101111, http: 400, message: '自定义' }
+  });
+  writeFileSync(dir + '/error-codes.yaml', codes);
+  const run = (...args) =>
+    execFileSync(process.execPath, [process.cwd() + '/scripts/' + args[0], ...args.slice(1)], {
+      cwd,
+      encoding: 'utf8',
+      stdio: 'pipe'
+    });
+  const init = () => run('contract/init.js');
+  writeFileSync(dir + '/openapi.yaml', '已有草稿');
+  assert.throws(init, /拒绝覆盖/);
+  assert.equal(readFileSync(dir + '/openapi.yaml', 'utf8'), '已有草稿');
+  unlinkSync(dir + '/openapi.yaml');
+  assert.match(init(), /source.*contract:inspect.*contract:check.*test:contract/s);
+  assert.equal(readFileSync(dir + '/error-codes.yaml', 'utf8'), codes);
+  const { metadata, doc } = load(routes, dir);
+  assert.equal(metadata.mode, 'origin');
+  assert.equal(metadata.status, 'draft');
+  assert.equal(metadata.version, doc.info.version);
+  assert.match(run('contract.js', 'check'), /草稿预检/);
+  const role = dir + '/CONTRACT.yaml';
+  const original = stringify({ ...metadata, source: 'business' });
+  writeFileSync(role, original);
+  assert.throws(init, /已存在 CONTRACT.yaml/);
+  assert.equal(readFileSync(role, 'utf8'), original);
 });

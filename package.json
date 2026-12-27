@@ -36,6 +36,7 @@
     "check:migrations": "node scripts/check-migrations.js",
     "test:integration": "node scripts/test-db.js",
     "test:db:reset": "node scripts/test-db.js reset",
+    "contract:init": "node scripts/contract/init.js",
     "contract:inspect": "node scripts/contract.js inspect",
     "contract:sync": "node scripts/contract.js sync",
     "contract:check": "node scripts/contract.js check",
