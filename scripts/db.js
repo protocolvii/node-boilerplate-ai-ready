@@ -1,3 +1,5 @@
+import { createPool } from '../src/lib/db/index.js';
+import { prepareLocal } from './local-baseline.js';
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { databaseConfig } from '../src/config.js';
@@ -21,6 +23,14 @@ if (command === 'new') {
     const dir = mkdtempSync('db/.dump-');
     try {
       const file = dir + '/schema.sql';
+      if (command === 'migrate') {
+        const pool = createPool(db);
+        try {
+          await prepareLocal(pool);
+        } finally {
+          await pool.end();
+        }
+      }
       if (command !== 'dump') await dbmate(db, command);
       await dumpSchema(db, file, compose('ps', '-q', 'postgres'));
       const schema = 'db/schema.sql';

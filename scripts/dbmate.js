@@ -108,6 +108,7 @@ export async function dbmate(db, command, policy = ownership) {
       if (command === 'rollback') throw new Error('无迁移可回退');
       process.stdout.write('共享迁移目录为空，Pending: 0\n');
     } else run();
+    if (command !== 'rollback') await assertTables(client, policy.owned);
     const unexpected = (await roleTables(client, policy)).filter(name => !before.includes(name));
     if (unexpected.length) throw new Error('迁移角色存在未声明的表或视图 ' + unexpected.join(', '));
   } finally {
@@ -115,17 +116,17 @@ export async function dbmate(db, command, policy = ownership) {
   }
 }
 
-export async function assertTables(client, names) {
+export async function assertTables(client, names, checkTypes = true) {
   if (!names.length) return;
   const { rows } = await client.query(
     `
  SELECT name FROM unnest($1::text[]) name
  LEFT JOIN pg_class c ON c.relname=name AND c.relnamespace=to_regnamespace('app')
- WHERE c.relkind IS DISTINCT FROM 'r' OR c.relispartition OR EXISTS (
+ WHERE c.relkind IS DISTINCT FROM 'r' OR c.relispartition OR $2 AND EXISTS (
  SELECT 1 FROM pg_attribute a JOIN pg_type t ON t.oid=a.atttypid
  WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
  AND t.typnamespace <> 'pg_catalog'::regnamespace)`,
-    [names]
+    [names, checkTypes]
   );
   if (rows.length)
     throw new Error('缺表或非普通表、分区、自定义类型不受支持 ' + rows.map(r => r.name).join(', '));

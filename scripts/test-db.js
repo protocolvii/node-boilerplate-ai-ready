@@ -1,3 +1,5 @@
+import { prepareLocal } from './local-baseline.js';
+import { checkDependencies } from './check-db-dependencies.js';
 import { ownership } from './ownership.js';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -43,6 +45,8 @@ async function prepare(dir) {
   const pool = await createTestDatabase();
   try {
     const db = pool.options;
+    await prepareLocal(pool);
+    await checkDependencies(pool);
     const run = async (command, policy) => {
       if (interrupted) throw new Error('测试已中断');
       const checked = await createTestDatabase();

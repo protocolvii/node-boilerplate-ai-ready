@@ -41,7 +41,9 @@
     "contract:check": "node scripts/contract.js check",
     "test:contract": "npm run error-codes:check && node scripts/contract.js test",
     "docker:build": "docker build -f build/Dockerfile -t node-backend:$(git rev-parse HEAD) .",
-    "test:smoke:image": "node scripts/test-db.js image"
+    "test:smoke:image": "node scripts/test-db.js image",
+    "check:db-deps": "node scripts/check-db-dependencies.js",
+    "db:release": "node scripts/release-db.js"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",
