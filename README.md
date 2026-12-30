@@ -1,62 +1,111 @@
-# Node.js 后端脚手架
+# node-boilerplate-ai-ready
 
-用 Node.js 22、原生 JavaScript（ESM）和 Fastify 5 开发 HTTP API。数据存入 PostgreSQL，用手写 SQL 查询，用 dbmate 管理迁移。
+一个面向 AI 编程的 Node.js 后端脚手架。团队选定一次技术架构，不同的 AI Agent 就可以沿用同一套模块结构、接口规范和测试流程，从新建项目一直用到后续迭代。
 
-仓库里有两个可以跟着读的例子。公开的 `GET /hello` 展示一个请求怎样经过各层并返回 JSON，无需数据库就能跑。受保护的 `GET /user` 展示怎样校验令牌、按当前身份查库，以及怎样处理用户失效。
+推荐**按契约开发**。你可以和 [react-boilerplate-ai-ready](https://github.com/protocolvii/react-boilerplate-ai-ready) 一起用，让前端 AI 在做页面时起草接口，后端 AI 根据双方确认的契约实现和验证。也可以独立开发后端，自己定义 API 或接入已有契约。
 
-新接口可以复用请求校验、错误响应和带请求标识的日志。应用构建与端口监听分开，写 HTTP 测试时可以直接注入请求，涉及事务和撤销状态的行为再用真实 PostgreSQL 和 Redis 验证。OpenAPI 契约可选，服务运行时不读取契约。
+**把仓库交给 AI** 时，在项目根目录打开编程工具，直接发送下面这句话。
 
-## 它适合什么，替你做了什么
+> 请先读 AGENTS.md，按 .agents/skills/project-init/SKILL.md 初始化本地开发环境。先核对现有配置和决策，集中向我确认登录方式、契约维护方和数据库表归属，说明各选项的影响。确认后继续配置、迁移、启动并验证。保留已有配置，不要输出凭据。最后报告访问地址、检查结果和未完成事项。
 
-适合从零起步的新服务或小项目；已有系统渐进改造、或者团队不用 Node 的，不适合。
+[和 React 前端一起开始](#配合-react-前端使用) · [独立开发后端](#独立使用后端) · [查看初始化步骤](#初始化本地开发环境) · [只试跑一个请求](#只试跑一个请求)
 
-- **结构和边界已经定好**：显式注册路由，`routes → controller → service → model` 各层职责清楚，新代码知道往哪放，见[架构](docs/architecture.md)。
-- **鉴权可用可不用**：`AUTH__MODE` 三档。`full` 自带登录、刷新、退出、查当前用户、改密码和撤销黑名单；`disabled` 则完全不加载鉴权依赖。
-- **契约可选**：不接契约也能开工；需要时选本仓维护（origin）或同步外部契约（upstream），不靠人肉同步文档。
-- **真实数据库的约定**：手写 SQL 加迁移工具；测试跑真实 PostgreSQL 和 Redis，每例清表；共享库时表归属有明确约束。
-- **工程底座齐全**：统一错误码、请求校验、带请求 ID 的结构化日志、健康探针、覆盖率与文档/迁移/契约静态检查、容器镜像和发布流程。
-- **适合 AI 接手**：仓库带 `AGENTS.md`、按任务划分的项目 Skills、实现记录和开发记录，新来的 AI 有路可循。
+快速查阅 [目录](#目录结构) · [日志](#日志与请求追踪) · [参数校验](#请求参数校验) · [错误码](#错误处理与错误码) · [环境配置](#环境配置与-envlocal) · [数据库迁移](#数据库迁移)
 
-## 先跑通一条请求
+## 为什么为 AI 准备脚手架
 
-准备 Node.js 22.23.2 和 npm。在仓库根目录用 Bash 或 zsh 执行以下命令。选一个没有导出 `DB__*`、`REDIS__*` 或 `AUTH__*` 变量的终端，`npm start` 不会自动加载 `.env.local`。
+AI 可以从零设计一个后端。做第二个项目、换一个 Agent，甚至重新开始一段对话时，它也可能重新选择框架、数据库访问方式和代码组织方式。团队随后要维护多套解决相同问题的代码。
+
+这个仓库把反复用到的决定写进代码、操作指南和自动化检查。比如新增一个接口，AI 可以从现有模块找到写法，按项目约定注册路由，再运行测试核对权限、返回值和数据变化。换人或换 Agent 时，还能查到哪些决定已经确认、哪些问题仍待解决。
+
+## 核心特性
+
+| 团队希望统一的事情    | 仓库提供的支持                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI 如何开始和接手工作 | [AGENTS.md](AGENTS.md) 按任务指向源码和测试，[项目 Skills](docs/skills.md) 描述操作步骤，[决策](DECISIONS.md)和[开发记录](docs/devlog/)保留上下文 |
+| 代码如何组织          | 固定技术栈和模块分层，统一请求校验、错误码、日志和数据库迁移方式                                                                                  |
+| 前后端如何协作        | 通过 OpenAPI、业务规则和验收用例约定接口，支持版本同步、差异检查和契约测试                                                                        |
+| 哪些后端能力可以复用  | 可选的登录、令牌刷新与撤销、当前用户和改密接口，以及数据库连接、事务、请求追踪和健康检查                                                          |
+| 如何验证和交付        | 单元测试、HTTP 测试、真实数据库集成测试、覆盖率检查、Docker 镜像和部署冒烟测试                                                                    |
+
+## 契约驱动开发
+
+契约是前后端共同认可的接口说明。两个 Agent 分别写页面和服务时，都能从同一份定义回答三个问题。
+
+- **怎么调用？** OpenAPI 写清请求方法、路径、身份要求、参数、响应结构和错误码。
+- **业务上允许什么？** 业务规则补充数据归属、状态变化和操作限制。
+- **怎么算做对了？** 验收用例说明成功和失败时返回什么、哪些数据应该改变或保持不变。
+
+新接口先约定这些内容，再写实现和测试。需求变化时，先在维护契约的仓库更新定义，另一端同步对应版本。这样可以追溯一次联调使用的是哪份约定。
+
+### 前后端如何协作
+
+以配套 React 项目维护契约为例，前端可以先用 Mock（本地模拟接口）验证交互，后端同时实现真实接口。
+
+```mermaid
+flowchart TD
+    A[前端 AI 根据需求开发 UI] --> B[起草 OpenAPI、业务规则和验收用例]
+    B --> C[双方审查并确认契约版本]
+    C --> D[前端用 Mock 验证页面和请求]
+    C --> E[后端同步契约并实现接口]
+    E --> F[验证权限、响应和数据变化]
+    D --> G[连接真实服务联调]
+    F --> G
+```
+
+两个项目可以分别运行。后端只在开发和验收时使用契约，服务运行时使用本地代码和校验规则。草稿可以提前检查，正式验收需要确认冻结范围并运行对应测试。
+
+## 开始使用
+
+### 配合 React 前端使用
+
+1. 分别准备前端和后端仓库。在 [React 项目](https://github.com/protocolvii/react-boilerplate-ai-ready#项目-skills) 中使用默认的 `managed` 模式，让前端 AI 随页面起草契约、编写 Mock 和测试。交接前用 `refine-contract` 审查遗漏，确认后再授权冻结。
+2. 如果由前端持续维护契约，向后端 AI 提供前端仓库的本地路径和完整的 40 位 Git 提交号。后端按 `upstream` 接收只读快照，后续修改回到前端仓库进行。若要移交给后端维护，按[契约移交流程](docs/contract-development.md#归属起草与移交)确认交接版本。
+3. 按下方流程[初始化后端](#初始化本地开发环境)。后端 AI 核对操作清单和已有实现，补齐接口与测试。首次联调可从登录、刷新、退出、当前用户和改密五个内置接口开始，逐项核对差异。
+4. 前端从 Mock 切到真实服务时，按[前端启动说明](https://github.com/protocolvii/react-boilerplate-ai-ready#开始开发)设置 `dev.proxyTarget`。两端默认开发端口都是 3000，同机运行可先把后端 `APP__PORT` 设为 3002，代理目标相应改为 `http://127.0.0.1:3002`。
+
+给前端 AI 的任务可以这样写。
+
+> 根据已确认的需求开发页面，同时起草 OpenAPI、业务规则和验收用例，编写 Mock 和测试。列出待确认的规则。交接时告诉我契约来源、提交号、变更接口和冻结范围。
+
+给后端 AI 发送开头的初始化指令时，可以补充下面这段。
+
+> 前端负责维护契约，本地仓库是 <路径>，版本是 <完整提交号>。请先核对来源和状态，按 contract-sync 流程同步。对照现有接口列出差异，涉及权限或表结构的新决定先和我确认。
+
+### 独立使用后端
+
+不需要安装 React 项目。发送开头的初始化指令，并根据情况补充一句。
+
+| 项目情况                 | 可以告诉 AI                                                              |
+| ------------------------ | ------------------------------------------------------------------------ |
+| 新建 API，由后端设计接口 | 由本仓维护契约（`origin`），先起草 OpenAPI、业务规则和验收用例供我审查。 |
+| 已有独立的契约仓库       | 由外部仓库维护（`upstream`），先核对来源和格式，确认兼容后同步指定提交。 |
+| 暂时没有契约             | 保持未接入，按已确认需求和内部接口规范开发，用测试和实现记录说明行为。   |
+
+后端整仓使用一个契约角色。**当前模板未接入契约**，可在[契约目录](contracts/README.md)查看接入要求。初始化时在这里更新实际维护者、归属和文档入口。
+
+### 初始化本地开发环境
+
+AI 和手动操作使用同一套[初始化流程](docs/development.md#项目初始化)。先检查 Git 工作区、已有配置、[决策记录](DECISIONS.md)和[表归属](db/ownership.js)。准备 Node.js 22.23.2、npm、Git、本机 Docker Compose 和[独立安装的 dbmate 2.39.0](docs/database.md#本地工具)。复制模板时若丢失 Git 历史，先由负责人核对并手动建立迁移基线。
 
 ```sh
 npm ci
-APP__HOST=127.0.0.1 APP__PORT=3000 npm start
+npm run contract:inspect
 ```
 
-另开终端发请求。
+**初始化前需要你确认三件事。** 已有明确记录时沿用，缺失或冲突时先核实。
 
-```sh
-curl -i http://127.0.0.1:3000/hello
-```
+| 问题                 | 选项与影响                                                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 谁负责登录？         | `disabled` 无需登录。`verify` 只验证已有令牌，需要签发方的两把密钥和同一 Redis。`full` 由本服务管理账号和会话，需要 PostgreSQL 和 Redis。 |
+| 谁维护接口契约？     | 本仓维护、外部仓库维护或暂不接入。归属未定时保持未接入，先不创建或覆盖契约。                                                              |
+| 哪些表归本服务管理？ | 模板默认独立库。共用数据库时先声明自有表和外部依赖，按[数据库指南](docs/database.md)预检，只迁移自有表。                                  |
 
-应看到 HTTP 200、响应头 `X-Request-Id` 和响应体 `{"msg":"hello world"}`。此时 `/health/live` 返回 200，说明进程能响应。这个例子没配数据库，也没启用鉴权，所以 `/health/ready` 返回 503，符合预期。
+将选择和理由记入 [DECISIONS.md](DECISIONS.md)。确认由本仓维护时，用 `npm run contract:init` 创建草稿并填写真实来源。确认由外部维护时，按[同步流程](docs/contract-development.md)核实源提交声明为 `origin`，再运行 `npm run contract:sync -- <本地源仓库> <完整提交号>`。
 
-在启动服务的终端按 Ctrl+C 退出，释放 3000 端口。
+在根目录新建或补充 `.env.local`，先写入确认的 `AUTH__MODE`。保留已有配置，核对同名环境变量是否覆盖文件。`dev:setup` 省略模式会写入 `full`，不能据此推断项目需要登录。不要提交本地配置和凭据。
 
-## 配置本地开发环境
-
-需要读写数据或调试登录时，再准备 Git、本机 Docker 和 Compose，以及[独立安装的 dbmate 2.39.0](docs/database.md#本地工具)。下文假设已运行 `npm ci`。如果复制模板时没有保留 Git 历史，先按[项目初始化](docs/development.md#项目初始化)建立可信的迁移基线。
-
-### 先确认项目怎么用
-
-新建或接手项目时，和负责人核对以下三项，把选择和理由记入 [DECISIONS.md](DECISIONS.md)。已有项目先核对现有配置，遇到冲突先确认，保留原值。
-
-1. **哪些表由本服务维护？** [当前配置](db/ownership.js)是独立库模式。共用数据库时，迁移前先按[数据库约定](docs/database.md)声明自有表、外部依赖和基线，只迁移自有表。
-2. **谁维护接口契约？** 运行 `npm run contract:inspect` 查看现状。本仓目前未接入契约。最迟在首个正式业务接口开发前确认归属，在项目 README 写明维护者和文档入口。
-3. **谁负责登录？** 按下表选择 `AUTH__MODE`。鉴权模式与表归属、契约归属分别决定。
-
-| 模式       | 适用场景             | 服务行为                                                               |
-| ---------- | -------------------- | ---------------------------------------------------------------------- |
-| `disabled` | 不需要登录           | 不加载鉴权密钥，不连接 Redis                                           |
-| `verify`   | 由其他服务签发令牌   | 校验令牌及撤销状态，不注册会话和用户接口                               |
-| `full`     | 本服务管理账号和会话 | 提供登录、刷新、退出、查询当前用户和修改密码，使用 PostgreSQL 和 Redis |
-
-### 启动开发服务
-
-以下流程适用于独立本地开发库。先在根目录新建或编辑 `.env.local`，写入已确认的模式，例如无需登录时写一行 `AUTH__MODE=disabled`。省略模式时 `dev:setup` 会默认写入 `full`。同名环境变量优先于文件，配置项见 [.env.example](.env.example) 和[配置说明](docs/configuration.md)。
+独立本地开发库按以下顺序启动。运行迁移前核对目标确实是开发实例。
 
 ```sh
 npm run dev:setup
@@ -65,108 +114,141 @@ npm run db:migrate
 npm run dev
 ```
 
-- `dev:setup` 补齐本地配置，为缺失的数据库和 Redis 端口按需选取空闲端口，并在默认路径生成缺失的凭据。不要提交 `.env.local` 或 `.secrets/`。
-- `deps:up` 启动 PostgreSQL 19，启用鉴权时还会启动 Redis。**若选择 `verify`**，需按[鉴权说明](docs/authentication.md)配置签发方的两把密钥并连接同一 Redis。单独生成的本地密钥和空 Redis 无法验证已有会话。
-- `db:migrate` 应用迁移。`dev` 加载 `.env.local` 并监听源码变化。首次使用 `full` 时，另开终端按[管理员初始化步骤](docs/authentication.md#full-初始化)通过标准输入传入密码。没有默认密码。
+`dev:setup` 补齐本地配置，`deps:up` 启动开发依赖。`verify` 还需核对签发方配置，本地生成的密钥和空 Redis 无法验证已有会话。`full` 首次使用按[管理员初始化步骤](docs/authentication.md#full-初始化)通过标准输入设置密码，没有默认密码。
 
-使用默认地址时，执行 `curl -i http://127.0.0.1:3000/health/ready`。依赖就绪后应返回 HTTP 200 和 `{"status":"ok"}`。若仍是 503，先用 `npm run db:status` 核对迁移，启用鉴权时再检查 Redis 和撤销状态。
+**如何确认初始化完成？** 保持服务运行，在另一个终端执行以下命令。示例使用后端默认端口。
 
-按 Ctrl+C 关闭服务。若开发依赖仅供自己使用，执行 `npm run deps:down` 停止容器并保留数据卷。
+```sh
+npm run check
+npm run db:status
+curl -i http://127.0.0.1:3000/health/live
+curl -i http://127.0.0.1:3000/health/ready
+```
 
-## 第一次使用要注意
+静态检查通过、迁移已应用、两个探针都返回 HTTP 200，响应头包含 `X-Request-Id`。让 AI 汇报实际地址、配置选择、迁移和检查结果，以及仍需处理的事项。若就绪探针返回 503，检查数据库连接、迁移状态和启用鉴权时的 Redis。
 
-- **`npm run dev` 与 `npm start` 不同**：前者会加载 `.env.local`，后者（以及容器镜像）只读环境变量；同名环境变量优先于文件。
-- **三项决策先确认**：`AUTH__MODE`、[表归属](db/ownership.js)、契约归属。未确认前不要擅自选；选择和理由记入 [DECISIONS.md](DECISIONS.md)。
-- **`verify` 模式不提供登录和账号接口**：需要签发方提供的两把密钥和同一个 Redis，本地生成的密钥、空 Redis 验证不了别人的令牌。
-- **没有默认密码**：首次用 `full` 要按[管理员初始化步骤](docs/authentication.md#full-初始化)自己设。
-- **不要提交 `.env.local` 和 `.secrets/`**，也不要把密钥打印到日志或终端历史里。
-- **迁移只往前写**：不要手改已发布迁移和 [schema.sql](db/schema.sql)；复制模板没带 Git 历史时，先按[项目初始化](docs/development.md#项目初始化)建立首次提交。
-- **改表前核对归属**：共享库只迁移自有表，外部表只声明依赖；别对开发库执行测试清表。
-- **不要给业务接口加 `contract: false`**：目前只有 `/health/*` 和 `/hello` 在白名单里。
-- **登录限流和并发保护没有内置**：上线前按部署环境选择网关限流或应用层方案；部署在反向代理后面时配置 `APP__TRUST_PROXY`，否则拿不到真实客户端 IP。
+按 Ctrl+C 停止服务。开发依赖仅供自己使用时，可用 `npm run deps:down` 停止容器并保留数据卷。
 
-## 目录里有什么
+### 只试跑一个请求
+
+只需要 Node.js 和 npm。在没有导出 `DB__*`、`REDIS__*` 或 `AUTH__*` 变量的 Bash 或 zsh 终端运行以下命令。`npm start` 不加载 `.env.local`。
+
+```sh
+npm ci
+APP__HOST=127.0.0.1 APP__PORT=3000 npm start
+```
+
+另开终端执行 `curl -i http://127.0.0.1:3000/hello`。预期返回 HTTP 200、`X-Request-Id` 和 `{"msg":"hello world"}`。未配置数据库时 `/health/ready` 返回 503，这次试跑只验证 HTTP 服务。
+
+## 如何让 AI 继续开发
+
+[项目 Skills](docs/skills.md) 是仓库内的任务指南。工具未自动发现时，直接让 AI 读取对应文件。
+
+| 任务       | 入口                                                   | 可以直接交给 AI 的指令                                                         |
+| ---------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| 首次启动   | [project-init](.agents/skills/project-init/SKILL.md)   | 按本页开头的指令初始化并验证服务。                                             |
+| 新增接口   | [create-module](.agents/skills/create-module/SKILL.md) | 按已确认的契约实现接口，优先复用已有模块，补齐权限、失败路径和数据变化的测试。 |
+| 调整表结构 | [add-migration](.agents/skills/add-migration/SKILL.md) | 核对表归属，按已批准的设计新增迁移，验证空库建表和已有库升级。                 |
+| 核对契约   | [contract-sync](.agents/skills/contract-sync/SKILL.md) | 只读对比新版本，列出受影响的接口和不兼容变更，暂不同步。                       |
+| 交接工作   | [devlog](.agents/skills/devlog/SKILL.md)               | 记录本次选择、验证结果、未解决问题和下一位接手者的第一步。                     |
+
+换 Agent 时，可以让它先读 [AGENTS.md](AGENTS.md)、[最近记录](docs/devlog/)、[实现记录](docs/impl/)和[未决事项](docs/decisions/OPEN.md)，对照工作区说明进度，再继续开发。
+
+## 技术架构
+
+Node.js 22 直接运行原生 JavaScript（ESM）。Fastify 5 处理 HTTP 请求，PostgreSQL 19 存储数据，使用手写 SQL 和 dbmate 迁移。启用鉴权时用 Redis 检查令牌撤销状态。
+
+从 [GET /user](src/routes/user.js) 可以看到一个受保护请求的完整路径。
+
+1. [路由](src/routes/index.js)显式注册模块，每个接口声明操作名和权限范围。
+2. [Controller](src/api/user/controller.js) 调用鉴权函数，提取当前用户 ID。
+3. [Service](src/api/user/service.js) 执行业务规则，处理用户已失效的情况。
+4. [Model](src/api/user/model.js) 用 SQL 查询用户资料。
+
+## 目录结构
 
 ```text
 .
+├── AGENTS.md             AI 开发约定与任务入口
+├── .agents/skills/       初始化、模块开发、迁移、契约和交接流程
 ├── src/
-│   ├── server.js           进程入口：连接依赖、监听端口、处理退出
-│   ├── app.js              构建应用：装配校验、错误处理、日志和路由
-│   ├── config.js           配置解析
-│   ├── routes/             路由注册（index.js）和每个域一个路由文件
-│   ├── api/<域>/           controller / service / model / schemas
-│   └── lib/                通用能力：auth、db、error、logging、validation
-├── db/
-│   ├── ownership.js        表归属：独立库还是共享库，自有表与外部依赖
-│   ├── dependencies.js     调用方依赖的外部表结构声明
-│   ├── migrations/         独立模式的迁移
-│   └── schema.sql          合并后的结构快照（不手改）
-├── contracts/              接口契约：OpenAPI、错误码、角色与基线记录
-├── scripts/                各类命令入口：初始化、迁移、检查、契约、发布
-├── test/                   unit / http / contract / integration / image 与测试助手
-├── docs/                   专题文档、模板、实现记录、决策和开发记录
-├── build/                  Dockerfile 与镜像入口脚本
-├── .agents/skills/         按任务划分的项目 Skills（新建、迁移、契约、初始化、记录）
-├── compose.yaml            本地开发依赖（PostgreSQL、Redis）
-├── compose.test.yaml       测试专用依赖
-├── process.prod.json       镜像内的 PM2 配置
-└── package.json            依赖与命令清单
+│   ├── server.js         连接依赖、监听端口、处理退出
+│   ├── app.js            构建应用，装配校验、错误处理和路由
+│   ├── config.js         解析并校验环境变量
+│   ├── routes/           每个业务域一个路由文件，在 index.js 注册
+│   ├── api/<域>/         请求处理、业务规则、SQL 和 Schema
+│   └── lib/              鉴权、数据库、校验、错误处理和日志
+├── contracts/            接口契约与项目错误码
+├── db/                   表归属、迁移和数据库结构快照
+├── test/                 单元、HTTP、集成和契约等测试
+├── scripts/              初始化、检查、迁移和发布脚本
+├── build/                容器镜像与启动脚本
+└── docs/                 专题指南、实现记录和开发记录
 ```
 
-新业务代码放 `src/api/<域>/` 和 `src/routes/<域>.js`；新表用迁移创建；专项文档在 `docs/`。
+新增接口先找已有业务域。确需新建时，按[模块模板](docs/templates/module.md)建立路由和对应目录，在[路由入口](src/routes/index.js)显式注册。普通业务路由放在 `full` 分支外，受保护的接口在 Controller 首行鉴权。详见[分层与注册](docs/architecture.md)。
 
-## 主要组件
+## 开发约定
 
-| 组件                   | 作用                                        |
-| ---------------------- | ------------------------------------------- |
-| Node.js 22（原生 ESM） | 运行时，不引入 TypeScript 构建链            |
-| Fastify 5              | HTTP 框架：路由、Schema、钩子与请求生命周期 |
-| ajv / ajv-formats / qs | 请求参数校验与查询串解析                    |
-| PostgreSQL 19 + pg     | 数据库与驱动，SQL 手写                      |
-| dbmate 2.39.0          | 迁移工具，按归属区分迁移目录与记录表        |
-| Redis 8 + redis 客户端 | 令牌撤销黑名单与会话状态                    |
-| @node-rs/argon2        | 密码散列（Argon2id）                        |
-| jose                   | 令牌签名（HS256）与内部加密（JWE）          |
-| pino / pino-roll       | 结构化日志与按文件轮转                      |
-| node:test（内置）      | 单元、HTTP、集成测试                        |
-| ESLint + Prettier      | 代码规范与格式                              |
-| Docker Compose / PM2   | 本地依赖与镜像内进程管理                    |
+让 AI 修改项目时，先读 [AGENTS.md](AGENTS.md)，再按任务查看下面的实现和测试。修改接口还要同步测试、文档和已接入的契约。
 
-各层边界与实现细节见[架构](docs/architecture.md)和[鉴权](docs/authentication.md)。
+### 日志与请求追踪
 
-## 从一个请求找到要改的代码
+每次请求都有独立的 `X-Request-Id`，成功和失败时都会返回。排查问题时，复制响应头里的值，在 JSON 日志中查找对应的 `request_id`，即可关联访问记录和异常。默认本地开发环境可在另一个终端查看实时日志。
 
-[进程入口](src/server.js)负责连接依赖、监听和退出。[应用构建](src/app.js)装配校验、错误处理和路由。[路由总入口](src/routes/index.js)逐个注册业务域，不扫描目录。
+```sh
+tail -F logs/development/worker-0/current.log | ./node_modules/.bin/pino-pretty -m message
+```
 
-以 `full` 模式的 `GET /user` 为例，沿着下表可以从路径找到 SQL。
+新增日志只写固定消息和选定字段，避免记录凭据、完整请求体和配置。未预期异常由统一处理器记录一次。修改日志字段时对照[日志结构](test/schemas/log.schema.json)和[脱敏测试](test/http/logging.test.js)。详见[日志级别、轮转与清理](docs/logging.md)。
 
-| 要改什么                 | 去哪里看                                    | 当前用户示例                                        |
-| ------------------------ | ------------------------------------------- | --------------------------------------------------- |
-| 方法、路径、操作名和权限 | [src/routes/user.js](src/routes/user.js)    | 将 `GET /user` 绑定到 `current`，声明 `ROLE_MEMBER` |
-| 输入和响应字段           | [schemas.js](src/api/user/schemas.js)       | 请求用本地 Schema 校验，响应声明用于测试和契约对照  |
-| 身份、参数和 HTTP 输出   | [controller.js](src/api/user/controller.js) | 首行鉴权，从身份中取得用户 ID                       |
-| 业务规则和事务           | [service.js](src/api/user/service.js)       | 查询不到有效用户时返回未授权错误                    |
-| SQL 和查询结果           | [model.js](src/api/user/model.js)           | `profile` 按 ID 查询用户资料                        |
+### 请求参数校验
 
-新增接口时优先扩展已有域。新域按[模块示例](docs/templates/module.md)建立一个 `src/routes/<域>.js` 和对应的 `src/api/<域>/`，在总入口的 `full` 分支外注册普通业务路由。显式声明 `operationId` 和 `scope`。不要复制 [hello 路由](src/routes/hello.js)的 `contract: false` 示例豁免。
+在业务域的 `schemas.js` 声明路径参数、查询参数、请求头和 JSON 请求体。路径、查询和请求头按声明转换类型，JSON 保留原始类型。例如布尔字段可以接收查询参数 `enabled=false`，JSON 中则要传 `false`，字符串 `"false"` 会被拒绝。
 
-受保护的 controller 首行鉴权，只把所需上下文和参数交给 service。跨域调用公开 service。具体边界见[分层与注册](docs/architecture.md)和[接口规范](docs/api-conventions.md)。
+必填且非空的字符串要同时声明 `required` 和 `minLength: 1`。响应 Schema 仅供测试和契约对照，不注册到运行时路由。改字段时参考[用户接口 Schema](src/api/user/schemas.js)，按[校验规则](docs/validation.md)补充[成功和失败用例](test/http/validation.test.js)。
 
-## 改完怎样验证
+### 错误处理与错误码
 
-| 命令                       | 检查范围                                                                                  |
-| -------------------------- | ----------------------------------------------------------------------------------------- |
-| `npm test`                 | 快速单元和 HTTP 测试，可从 [hello 测试](test/http/hello.test.js)看怎样注入请求            |
-| `npm run check`            | 文档、模块结构、代码、格式、错误码、迁移和契约静态检查                                    |
-| `npm run test:integration` | 在专用测试环境串行验证真实 PostgreSQL 和 Redis，无需开发环境文件                          |
-| `npm run verify`           | 提交前依次运行静态检查、快速测试、覆盖率检查和集成测试，需要本机 Docker Compose 和 dbmate |
+[统一错误处理器](src/lib/error/handler.js)设置 HTTP 状态，响应体只包含 `errcode` 和 `errmsg`。例如账号或密码错误返回 HTTP 400，响应体为 `{"errcode":100400,"errmsg":"账号或密码不正确"}`。客户端可以根据错误码区分同一 HTTP 状态下的不同原因。
 
-新增接口时覆盖成功、失败和数据副作用，参考[测试指南](docs/testing.md)。契约变更另跑 `npm run test:contract`。未接入时只检查内部规范，草稿仅做预检，两者均不能作为正式契约验收结果。
+- 参数类型错误、未登录等通用问题先查[系统码](docs/system-error-codes.json)。业务规则未满足时查[项目码](docs/error-codes.md)，使用 [AppError](src/lib/error/index.js) 抛出预期错误。
+- 新增业务码时，先确认契约维护方。本仓可写时修改[项目码清单](contracts/error-codes.yaml)，运行 `npm run error-codes:generate`。`upstream` 模式回源修改后同步，禁止手改快照或生成文件。
 
-## 按任务继续读
+按[接口规范](docs/api-conventions.md)测试 HTTP 状态和错误体，运行 `npm run error-codes:check` 核对生成结果。
 
-- **接手已有工作**：先看[开发约定](AGENTS.md)和[开发指南](docs/development.md)，再查[未决事项](docs/decisions/OPEN.md)、[实现记录](docs/impl/)和[最近的开发记录](docs/devlog/)。[项目技能](docs/skills.md)列出了常用任务的操作步骤。
-- **改字段或错误响应**：看[请求校验](docs/validation.md)和[项目错误码](docs/error-codes.md)。修改项目码后运行 `npm run error-codes:generate`。
-- **改表**：先核对[迁移模板](docs/templates/migration.md)，用 `npm run db:new -- <小写名称>` 新建迁移。不要手改已发布迁移或 [schema.sql](db/schema.sql)。
-- **接入 OpenAPI**：本仓维护时用 `npm run contract:init` 创建 `origin` 草稿。外部维护时按[契约开发流程](docs/contract-development.md)同步指定提交的 `upstream` 只读快照。角色和状态见[契约目录](contracts/README.md)。
-- **排查请求或发布**：用响应头里的请求标识查[日志](docs/logging.md)。按[部署手册](docs/deployment.md)执行进程和镜像冒烟测试，先迁移再启动，用就绪探针决定何时切流。
+### 环境配置与 .env.local
+
+[.env.example](.env.example) 列出可用变量。本地开发使用 `.env.local`，`npm run dev` 显式加载它。`npm start` 和容器使用注入的环境变量。修改文件后若配置没有生效，先检查进程中是否已有同名变量，它的优先级更高。
+
+`APP__` 控制监听地址和端口，`LOG__` 控制日志，`DB__` 配置 PostgreSQL，`AUTH__` 和 `REDIS__` 配置鉴权相关依赖。设置任一 `DB__` 变量就会启用数据库配置校验。不要提交 `.env.local` 或 `.secrets/`。
+
+新增变量时同步更新环境清单、[配置解析](src/config.js)、[配置测试](test/unit/config.test.js)和[配置说明](docs/configuration.md)，明确默认值及缺失、非法输入的处理方式。
+
+### 数据库迁移
+
+表结构变化用 dbmate 新增 SQL 迁移。先核对[表归属](db/ownership.js)和目标开发实例。共享库只迁移自有表，外部表只声明依赖并预检。表结构方案确认后，按[迁移工作单](docs/templates/migration.md)操作。
+
+1. 用 `npm run db:new -- <小写名称>` 创建迁移并编写 SQL。已发布的迁移保持不变。
+2. 用 `npm run db:migrate` 应用迁移，再用 `npm run db:status` 确认待执行数为零。核对自动导出的 [schema.sql](db/schema.sql)，不要手改。
+3. 独立库新增表要同步[测试清表清单](test/helpers/database.js)。在专用测试库验证空库建表和已有数据升级，禁止在开发库执行测试清表。
+
+具体命名、共享库预检和恢复步骤见[数据库指南](docs/database.md)。交给 AI 执行时使用 [add-migration](.agents/skills/add-migration/SKILL.md)。
+
+## 常用命令
+
+| 命令                       | 用途                                                                 |
+| -------------------------- | -------------------------------------------------------------------- |
+| `npm run dev`              | 加载本地配置，监听源码变化                                           |
+| `npm run db:new -- <名称>` | 新建数据库迁移                                                       |
+| `npm run check`            | 检查代码、格式、文档、错误码、迁移和契约                             |
+| `npm test`                 | 运行单元和 HTTP 测试                                                 |
+| `npm run test:integration` | 使用专用 PostgreSQL 和 Redis 串行验证                                |
+| `npm run test:contract`    | 检查契约。未接入时仅检查内部规范，草稿只做预检                       |
+| `npm run verify`           | 提交前运行静态检查、快速测试、覆盖率和集成测试。契约变更另跑契约测试 |
+
+## 文档与相关项目
+
+- 开发前查阅[开发指南](docs/development.md)和[鉴权说明](docs/authentication.md)。
+- 前后端协作时查阅 [React 脚手架](https://github.com/protocolvii/react-boilerplate-ai-ready)、[契约开发与验收](docs/contract-development.md)和[测试指南](docs/testing.md)。
+- 上线前按[部署手册](docs/deployment.md)验证镜像和探针。登录限流与并发保护需自行配置，反向代理部署要核对 `APP__TRUST_PROXY`。
